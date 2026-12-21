@@ -6,7 +6,7 @@ from .diagnostics import configure, log
 from .server import create
 
 configure()
-log.info("BRUNATA Connect 0.1.2 startet. Zeitangaben in UTC.")
+log.info("BRUNATA Connect 0.1.3 startet. Zeitangaben in UTC.")
 os.umask(0o077)
 web.run_app(
     create("/data/brunata/connect.sqlite"),

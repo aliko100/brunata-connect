@@ -88,6 +88,27 @@ class Store:
         CREATE TABLE IF NOT EXISTS errors(at TEXT, message TEXT);
         """)
 
+        # Only databases populated by versions predating the calendar fix need repair.
+        if self.get("calendar_version") is None:
+            self.put(
+                calendar_version=0
+                if self.conn.execute("SELECT 1 FROM readings LIMIT 1").fetchone()
+                else 1
+            )
+
+    @property
+    def needs_repair(self):
+        return self.get("calendar_version", 1) == 0
+
+    def covers_history(self, data):
+        # A partial first year can move from November to December. Check coverage
+        # per year, not month equality, so that a shifted key can disappear.
+        from collections import Counter
+
+        old = Counter(m[:4] for m in self.months(False))
+        new = Counter(m[:4] for (m, f), v in data.items() if not f and v is not None)
+        return bool(new) and new >= old
+
     def get(self, k, default=None):
         row = self.conn.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
         return json.loads(row[0]) if row else default
@@ -110,7 +131,18 @@ class Store:
         return self.conn.execute("SELECT * FROM errors ORDER BY rowid DESC").fetchall()
 
     def save(self, data, at, mode):
+        repair = self.needs_repair
+        if repair and (mode != "history" or not self.covers_history(data)):
+            raise ValueError("Incomplete calendar repair")
         with self.conn:
+            if repair:
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO meta VALUES ('calendar_version','1')"
+                )
+                self.conn.execute(
+                    "CREATE TABLE readings_before_013 AS SELECT * FROM readings"
+                )
+                self.conn.execute("DELETE FROM readings")
             for (m, forecast), value in data.items():
                 datetime.strptime(m, "%Y-%m")
                 if value is None:
@@ -135,6 +167,8 @@ class Store:
         }
 
     def payload(self, day):
+        if self.needs_repair:
+            return None
         actual = {m: v for m, v in self.months(False).items() if m <= previous(day)}
         estimates = self.months(True)
         last = max(actual, default=None)

@@ -5,10 +5,11 @@ import html
 import json
 import os
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from playwright.async_api import Error as BrowserError
 from playwright.async_api import TimeoutError as BrowserTimeout
@@ -16,6 +17,7 @@ from playwright.async_api import async_playwright
 
 from .diagnostics import log
 
+PORTAL_ZONE = ZoneInfo("Europe/Berlin")
 HOST = "online.brunata-koeln.de"
 BASE = "https://" + HOST
 LOGIN = BASE + "/legacy/login?returnUrl=/dashboard"
@@ -46,6 +48,7 @@ class AuthError(Exception):
 
 class FormatError(Exception):
     messages = {
+        "repair": "Verlauf unvollständig. Alte Daten gesichert, Veröffentlichung pausiert. Verlauf erneut importieren.",
         "http_status": "Monatsseite hat eine unerwartete HTTP-Antwort geliefert.",
         "http_series": "Datenreihen in der HTTP-Antwort nicht eindeutig.",
         "http_point": "Datum oder Prognosekennzeichen nicht eindeutig.",
@@ -178,7 +181,8 @@ def decode_chart(page, year):
             or not 1e11 < stamp < 5e12
         ):
             raise FormatError("http_point")
-        month = datetime.fromtimestamp(stamp / 1000, UTC).month
+        # Local midnight on the first is still the previous day in UTC.
+        month = datetime.fromtimestamp(stamp / 1000, PORTAL_ZONE).month
         merge(rows, (f"{year}-{month:02}", flag), number(point["y"]))
     if not rows:
         raise FormatError
@@ -307,7 +311,7 @@ CHARTS = """() => (window.Highcharts?.charts || []).filter(c=>c && c.renderTo.of
  }
  return {
  label:s.xAxis?.options?.type==='datetime' || (Number.isFinite(p.x) && Math.abs(p.x)>1e10)
-   ? ['Jan','Feb','Mrz','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'][Number(Highcharts.dateFormat('%m',p.x))-1] : String(p.category ?? p.name),
+   ? ['Jan','Feb','Mrz','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'][Number(new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Berlin',month:'numeric'}).format(p.x))-1] : String(p.category ?? p.name),
  estimated:p.isHochrechnung === true || p.options.isHochrechnung === true,
  value:p.y, extra:[tooltip,p.name,p.options.description,p.dataLabel?.element?.textContent,
  s.xAxis?.ticks?.[p.x]?.label?.element?.textContent,p.graphic?.element?.getAttribute('aria-label'),
@@ -368,6 +372,17 @@ READY = """() => !!window.Highcharts?.charts?.some(c=>c?.series?.length)
 
 
 async def selected_rows(frame, year, koeln):
+    # The portal's own labelled month axis takes precedence over converted dates.
+    if koeln:
+        charts = await frame.evaluate(SVG)
+        if (
+            len(charts) == 1
+            and charts[0]["values"]
+            and len(charts[0]["values"]) == len(charts[0]["months"])
+        ):
+            rows = parse_svg(charts, year)
+            log.info("Kalendermonate aus der beschrifteten Portalachse übernommen.")
+            return rows
     try:
         snapshot = await frame.evaluate(CHARTS)
     except BrowserError:
@@ -594,7 +609,10 @@ async def fetch(login, mode):
         )
         try:
             page = await browser.new_page(
-                locale="de-DE", service_workers="block", accept_downloads=False
+                locale="de-DE",
+                timezone_id=PORTAL_ZONE.key,
+                service_workers="block",
+                accept_downloads=False,
             )
             return await extract(page, login, mode)
         finally:

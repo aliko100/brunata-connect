@@ -26,7 +26,11 @@ class Connect:
         self.broker = Broker()
         self.token = secrets.token_urlsafe(32)
         self.busy = False
-        self.message = ""
+        self.message = (
+            "Monatskorrektur ausstehend. Bitte Verlauf importieren."
+            if self.db.needs_repair
+            else ""
+        )
         self.job = None
 
     def log(self, msg):
@@ -65,6 +69,10 @@ class Connect:
     def start(self, mode, login, key=None, count=0):
         if self.busy:
             raise web.HTTPConflict
+        if self.db.needs_repair and mode != "test":
+            mode = "history"
+            self.db.put(repair_started=True)
+            log.info("Monatskorrektur: vollständiger Neuimport vor MQTT-Freigabe.")
         self.message = "Portal wird gelesen …"
         if mode != "test":
             changes = {"last_attempt": now().timestamp(), "retry": None}
@@ -104,8 +112,12 @@ class Connect:
             target = previous(self.today())
             if not any(not f and m <= target for m, f in rows):
                 raise portal.FormatError("actual")
+            data = {(m, f): v for (m, f), v in rows.items() if f or m <= target}
+            repair = self.db.needs_repair
+            if repair and not self.db.covers_history(data):
+                raise portal.FormatError("repair")
             self.db.save(
-                {(m, f): v for (m, f), v in rows.items() if f or m <= target},
+                data,
                 now()
                 .astimezone(ZoneInfo(self.db.get("settings", DEFAULT)["zone"]))
                 .isoformat(),
@@ -115,6 +127,8 @@ class Connect:
                 "SQLite aktualisiert. Vormonat vorhanden=%s. MQTT angefordert.",
                 target in self.db.months(False),
             )
+            if repair:
+                log.info("Monatskorrektur abgeschlossen. Altbestand separat gesichert.")
             self.broker.wake.set()
             self.message = f"Import über {source} abgeschlossen."
             if target not in self.db.months(False):
@@ -152,7 +166,18 @@ class Connect:
             )
             run_id.reset(token)
 
+    def repair_on_start(self):
+        if (
+            self.db.needs_repair
+            and not self.db.get("repair_started")
+            and self.db.get("login")
+            and not self.db.get("blocked")
+            and self.db.get("settings", DEFAULT)["enabled"]
+        ):
+            self.start("history", self.db.get("login"))
+
     async def timer(self):
+        self.repair_on_start()
         previous_due = False
         while True:
             if not self.busy:
@@ -215,6 +240,7 @@ class Connect:
             elif action == "reset" and not login:
                 with self.db.conn:
                     self.db.conn.execute("DELETE FROM readings")
+                    self.db.conn.execute("DROP TABLE IF EXISTS readings_before_013")
                     self.db.conn.execute("DELETE FROM meta")
                     self.db.conn.execute("DELETE FROM errors")
                 self.message = "Lokale Daten zurückgesetzt."
