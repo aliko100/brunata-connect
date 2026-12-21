@@ -4,7 +4,7 @@
 
 Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth. Die App verwendet Chromium, SQLite und den MQTT-Dienst des Supervisors. Sie benötigt weder E-Mail-Zugriff noch einen weiteren Server.
 
-**Version 0.1.1 ist eine Testversion.** Die Kölner Monatsansicht wurde angemeldet geprüft. Der automatische Import muss noch im laufenden Add-on bestätigt werden. Bis dahin das Portal für verbindliche Werte verwenden.
+**Version 0.1.2 ist eine Testversion.** Die Kölner Monatsansicht wurde angemeldet geprüft. Der automatische Import muss noch im laufenden Add-on bestätigt werden. Bis dahin das Portal für verbindliche Werte verwenden.
 
 - [Einrichtung, Migration und Rücknahme](brunata_connect/DOCS.md)
 - [Prüfprotokoll und offene Live-Tests](TESTS.md)
@@ -20,7 +20,7 @@ Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung
 | app/broker.py | Supervisor-Dienst, MQTT Discovery, Veröffentlichung und Wiederverbindung |
 | app/static | Deutsche Oberfläche mit hellem und dunklem Farbschema |
 
-Der öffentlich zugängliche Login wird dynamisch geladen. Nach der Anmeldung liest die App zunächst die HTML-Antwort des Monatsvergleichs per HTTP. Bei nicht unterstützten Diagrammoptionen wertet sie die gerenderte Ansicht aus. Der Client verwendet die bekannte [Anmeldung](https://online.brunata-koeln.de/legacy/login?returnUrl=/dashboard) und den [Monatsvergleich](https://online.brunata-koeln.de/legacy/Uvi/Nutzer/MonthCompare?mediumType=Heizung). Er sucht auch in eingebetteten Frames. Es werden keine internen Anmeldeanfragen nachgebaut.
+Der öffentlich zugängliche Login wird dynamisch geladen. Nach der Anmeldung liest die App zunächst die HTML-Antwort des Monatsvergleichs per HTTP. Bei nicht unterstützten Diagrammoptionen wertet sie die gerenderte Ansicht einschließlich SVG-Beschriftungen aus. Der Abruf lässt sich im Protokoll der App nachvollziehen. Der Client verwendet die bekannte [Anmeldung](https://online.brunata-koeln.de/legacy/login?returnUrl=/dashboard) und den [Monatsvergleich](https://online.brunata-koeln.de/legacy/Uvi/Nutzer/MonthCompare?mediumType=Heizung). Er sucht auch in eingebetteten Frames. Es werden keine internen Anmeldeanfragen nachgebaut.
 
 ## In Home Assistant installieren
 
