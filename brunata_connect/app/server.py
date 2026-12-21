@@ -82,12 +82,13 @@ class Connect:
         try:
             async with asyncio.timeout(300):
                 rows = await portal.fetch(login, mode)
+            source = getattr(rows, "source", "Portal")
             if mode == "test":
-                self.message = "Anmeldung und Diagrammzugriff erfolgreich."
+                self.message = f"Anmeldung erfolgreich. Datenzugriff über {source}."
                 return
             target = previous(self.today())
             if not any(not f and m <= target for m, f in rows):
-                raise portal.FormatError
+                raise portal.FormatError("actual")
             self.db.save(
                 {(m, f): v for (m, f), v in rows.items() if f or m <= target},
                 now()
@@ -96,7 +97,7 @@ class Connect:
                 mode,
             )
             self.broker.wake.set()
-            self.message = "Import abgeschlossen."
+            self.message = f"Import über {source} abgeschlossen."
             if target not in self.db.months(False):
                 self.message += " Der Vormonat fehlt noch."
         except portal.AuthError:
@@ -104,10 +105,10 @@ class Connect:
                 self.db.put(blocked=True, retry=None)
             self.message = "Anmeldung fehlgeschlagen. Zugangsdaten oder zusätzliche Bestätigung im Portal prüfen."
             self.log(self.message)
-        except portal.FormatError:
+        except portal.FormatError as error:
             if key:
                 self.db.put(retry=None)
-            self.message = "Keine eindeutigen Monatswerte. Zeitraum, Diagramm und Portalformat prüfen."
+            self.message = str(error)
             self.log(self.message)
         except Exception:
             self.message = "Technischer Abruffehler. Portal und Netzwerk prüfen."
