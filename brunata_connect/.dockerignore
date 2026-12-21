@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!app/
+!app/**
+!start.sh
+**/__pycache__/
