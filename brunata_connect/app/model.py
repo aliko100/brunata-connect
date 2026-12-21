@@ -1,0 +1,174 @@
+import calendar
+import json
+import re
+import sqlite3
+from datetime import datetime, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+DEFAULT = {
+    "enabled": True,
+    "regular": 16,
+    "check": 26,
+    "time": "06:00",
+    "zone": "Europe/Berlin",
+}
+
+
+def settings(d):
+    if set(d) != set(DEFAULT) or type(d["enabled"]) is not bool:
+        raise ValueError
+    if (
+        not all(type(d[k]) is int for k in ("regular", "check"))
+        or not 1 <= d["regular"] < d["check"] <= 28
+    ):
+        raise ValueError
+    datetime.strptime(d["time"], "%H:%M")
+    if not re.fullmatch(r"\d\d:\d\d", d["time"]):
+        raise ValueError
+    ZoneInfo(d["zone"])
+    return d
+
+
+def previous(day):
+    return (day.replace(day=1) - timedelta(days=1)).isoformat()[:7]
+
+
+def schedule(db, now):
+    cfg = db.get("settings", DEFAULT)
+    if not cfg["enabled"] or not db.get("login") or db.get("blocked"):
+        return None
+    local = now.astimezone(ZoneInfo(cfg["zone"]))
+    retry = db.get("retry")
+    if retry:
+        return datetime.fromtimestamp(retry["at"], local.tzinfo), retry["key"]
+    first = local.date().replace(day=1)
+    dates = [
+        (first - timedelta(days=1)).replace(day=1),
+        first,
+        (first + timedelta(days=32)).replace(day=1),
+    ]
+    values = db.months(False)
+    pending = []
+    for month in dates:
+        target = previous(month)
+        for tag in ("regular", "check"):
+            when = datetime.combine(
+                month.replace(day=cfg[tag]),
+                datetime.strptime(cfg["time"], "%H:%M").time(),
+                local.tzinfo,
+            )
+            # Round-trip normalizes skipped wall times in spring.
+            when = datetime.fromtimestamp(when.timestamp(), local.tzinfo)
+            key = f"{month:%Y-%m}-{tag}"
+            if db.get(key) or (tag == "check" and target in values):
+                continue
+            if when.timestamp() < db.get("since", 0) or (
+                month < first and target in values
+            ):
+                continue
+            if when.timestamp() <= now.timestamp():
+                if db.get("last_attempt", 0) >= when.timestamp():
+                    continue
+                pending.append((when, key))
+            else:
+                return pending[-1] if pending else (when, key)
+    return pending[-1] if pending else None
+
+
+class Store:
+    def __init__(self, path):
+        self.conn = sqlite3.connect(path)
+        self.conn.executescript("""
+        PRAGMA secure_delete=ON;
+        CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+        CREATE TABLE IF NOT EXISTS readings(
+            year INTEGER, month TEXT, medium TEXT, forecast INTEGER, kwh TEXT,
+            PRIMARY KEY(year,month,medium,forecast));
+        CREATE TABLE IF NOT EXISTS errors(at TEXT, message TEXT);
+        """)
+
+    def get(self, k, default=None):
+        row = self.conn.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def put(self, **items):
+        with self.conn:
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO meta VALUES (?,?)",
+                [(k, json.dumps(v)) for k, v in items.items()],
+            )
+
+    def error(self, at, msg):
+        with self.conn:
+            self.conn.execute("INSERT INTO errors VALUES (?,?)", (at, msg))
+            self.conn.execute(
+                "DELETE FROM errors WHERE rowid NOT IN (SELECT rowid FROM errors ORDER BY rowid DESC LIMIT 25)"
+            )
+
+    def errors(self):
+        return self.conn.execute("SELECT * FROM errors ORDER BY rowid DESC").fetchall()
+
+    def save(self, data, at, mode):
+        with self.conn:
+            for (m, forecast), value in data.items():
+                datetime.strptime(m, "%Y-%m")
+                if value is None:
+                    continue
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO readings VALUES (?,?,?,?,?)",
+                    (int(m[:4]), m, "Heizung", forecast, str(value)),
+                )
+                if not forecast:
+                    self.conn.execute(
+                        "DELETE FROM readings WHERE month=? AND forecast=1", (m,)
+                    )
+            self.put(sync_date=at, sync_mode=mode, retry=None, blocked=False)
+
+    def months(self, forecast):
+        return {
+            m: Decimal(v)
+            for m, v in self.conn.execute(
+                "SELECT month,kwh FROM readings WHERE forecast=? ORDER BY month",
+                (forecast,),
+            )
+        }
+
+    def payload(self, day):
+        actual = {m: v for m, v in self.months(False).items() if m <= previous(day)}
+        estimates = self.months(True)
+        last = max(actual, default=None)
+        if not last:
+            return None
+        y, n = map(int, last.split("-"))
+
+        def total(year):
+            seq = [actual.get(f"{year}-{i:02}") for i in range(1, n + 1)]
+            return float(sum(seq)) if None not in seq else None
+
+        current, prior = total(y), total(y - 1)
+        projection = [
+            actual.get(m, estimates.get(m))
+            for m in (f"{y}-{i:02}" for i in range(1, 13))
+        ]
+        annual = float(sum(projection)) if n < 12 and None not in projection else None
+        dec = estimates.get(f"{y}-12") if n < 12 else None
+        return dict(
+            year=y,
+            through=f"{last}-{calendar.monthrange(y, n)[1]}",
+            last_month_period=last,
+            last_month=float(actual[last]),
+            year_to_date=current,
+            monthly_kwh={m: float(v) for m, v in actual.items()},
+            prior_year_same_period=prior,
+            change_percent=round(100 * (current / prior - 1), 2)
+            if prior and current is not None
+            else None,
+            forecast_year=annual,
+            forecast_december=float(dec) if dec is not None else None,
+            **{f"forecast_{y}": annual},
+            source="BRUNATA Köln/Hürth",
+            sync_date=self.get("sync_date")[:10],
+            sync_at=self.get("sync_date"),
+            sync_mode=self.get("sync_mode"),
+        )
