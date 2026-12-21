@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BRUNATA Connect</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+<header><div class="row"><strong><span class="mark">▥</span> BRUNATA <b>Connect</b></strong><span id="mqtt">MQTT …</span></div></header>
+<main>
+<div class="row"><div><small>KÖLN / HÜRTH · HEIZUNG</small><h1>Dein Verbrauch</h1></div>
+<button id="manual">Jetzt abrufen</button></div>
+<p role="status" id="message"></p>
+<section class="metrics">
+<article><label id="period">Letzter Monat</label><h2 id="month">–</h2><span id="missing"></span></article>
+<article><label id="year">Abrechnungsjahr</label><h2 id="total">–</h2><span id="prior"></span></article>
+<article><label>Jahresprognose</label><h2 id="forecast">–</h2><span>Nur mit Prognosewerten für alle offenen Monate.</span></article>
+</section>
+<article>
+<div class="row"><h3>Monatswerte <span>· kWh</span></h3><select aria-label="Diagrammjahr" id="chartyear"></select></div>
+<div id="bars"></div>
+<div class="row"><span>– Fehlender Wert</span><button class="light" id="history">Verlauf importieren</button></div>
+</article>
+<article>
+<h3>Synchronisierung</h3>
+<dl><dt>Letzter Erfolg</dt><dd id="last"></dd><dt>Letzter Datenmonat</dt><dd id="latest"></dd><dt>Nächster Abruf</dt><dd id="next"></dd></dl>
+</article>
+<section>
+<article><h3>Portalzugang</h3>
+<form id="portal">
+<label>Portal<select><option>BRUNATA Köln/Hürth</option></select></label>
+<label>E-Mail oder Benutzername<input id="email" autocomplete="username" required></label>
+<label>Passwort<input type="password" id="password" autocomplete="current-password"></label>
+<div class="actions"><button id="save">Speichern</button><button class="light" id="test">Verbindung testen</button></div>
+</form>
+<button class="danger" id="delete">Zugangsdaten löschen</button>
+<button class="danger" id="reset">Lokale Daten zurücksetzen</button></article>
+<article><h3>Zeitplan</h3>
+<form id="schedule">
+<label><input id="enabled" type="checkbox"> Automatisch synchronisieren</label>
+<div class="row"><label>Abruftag<input id="regular" type="number" min="1" max="27" required></label><label>Kontrolltag<input type="number" id="check" min="2" max="28" required></label></div>
+<label>Uhrzeit<input type="time" id="time" required></label>
+<label>Zeitzone<input id="zone" required></label>
+<span>Die spätere Kontrolle entfällt, sobald der Vormonat vorliegt.</span>
+<button>Zeitplan speichern</button>
+</form></article>
+</section>
+<article><details><summary>Fehlerprotokoll</summary><div id="errors"></div></details></article>
+</main></html>
