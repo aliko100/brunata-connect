@@ -4,7 +4,7 @@
 
 Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth. Die App verwendet Chromium, SQLite und den MQTT-Dienst des Supervisors. Sie benötigt weder E-Mail-Zugriff noch einen weiteren Server.
 
-**Version 0.1.2 ist eine Testversion.** Die Kölner Monatsansicht wurde angemeldet geprüft. Der automatische Import muss noch im laufenden Add-on bestätigt werden. Bis dahin das Portal für verbindliche Werte verwenden.
+**Version 0.1.3 ist eine Testversion.** Die Kölner Monatsansicht wurde angemeldet geprüft. Der automatische Import muss noch im laufenden Add-on bestätigt werden. Bis dahin das Portal für verbindliche Werte verwenden.
 
 - [Einrichtung, Migration und Rücknahme](brunata_connect/DOCS.md)
 - [Prüfprotokoll und offene Live-Tests](TESTS.md)
