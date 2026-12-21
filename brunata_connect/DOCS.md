@@ -40,6 +40,14 @@ Nach dem Neustart wird der letzte relevante versäumte Termin aus dem laufenden 
 
 Bei einem Formatfehler werden keine neuen Daten übernommen. Die App liest Kalenderjahre als vollständigen Datumsbereich oder Jahreszahl und verarbeitet Zeitstempel und deutsche Monatsnamen. Beim Jahreswechsel wartet sie auf das passende Diagramm. Andere Auswahlfelder, abweichende Abrechnungsperioden, zusätzliche Domains, verzögert aktualisierte Diagramme oder anders markierte Prognosen können Anpassungen erfordern. Unbeschriftete oder benutzerdefinierte Schalter für Bereinigungen sind nicht zuverlässig erkennbar. Kontrolliere diese Punkte bei der Live-Abnahme. Übermittle zur Fehlersuche keine vollständigen Seiten, Cookies oder Netzwerkprotokolle.
 
+## Protokoll in Home Assistant
+
+Öffne **Einstellungen → Apps → BRUNATA Connect → Protokoll**. Die App schreibt direkt in den Container-Log. Die Zeitstempel mit Z sind UTC. Der kurze Code in den eckigen Klammern verbindet die Meldungen desselben Abrufs. Hintergrundmeldungen wie die MQTT-Bestätigung tragen ein Minuszeichen.
+
+Für die Diagnose einmal **Verbindung testen** ausführen und das Protokoll aktualisieren. Der Test liest das Portal ohne Messwerte zu speichern oder an MQTT zu senden. Ein Wechsel von HTTP zum Diagramm kann normal sein. Entscheidend ist das Ergebnis am Ende des Abrufs. Bei einem Fehler zeigen die Zeilen davor unter anderem den HTTP-Status, die Anzahl der Zeiträume und die Erkennung von Datenblöcken, Diagrammen und SVG-Beschriftungen. Für einen vollständigen Abgleich danach **Verlauf importieren** wählen.
+
+Die App protokolliert weder Login-Daten noch Cookies, Antworttexte, vollständige URLs oder kWh-Werte. Die letzten Fehler stehen weiterhin in der Weboberfläche.
+
 ## MQTT-Migration
 
 | Entität | Discovery-Topic |

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.1.2
+
+- Protokoll im App-Bereich mit Abrufkennung, HTTP-Status, Jahreswechsel, Diagrammprüfung, Datenbank- und MQTT-Status.
+- Getrennte Fehlermeldungen für fehlende Monatsansicht und unlesbare Reihen. Erneuter Aufruf über die Verbrauchsübersicht bei fehlender Ansicht.
+- Zusätzliche Auswertung der SVG-Beschriftungen für den ausgewählten Zeitraum, einschließlich doppelter Texte und Prognosesterne.
+
 ## 0.1.1
 
 - Kölner Monatsvergleich mit vollständigen Kalenderzeiträumen, Zeitstempelachse und getrennter Vorjahresreihe.

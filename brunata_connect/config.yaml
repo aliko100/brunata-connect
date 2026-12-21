@@ -1,7 +1,7 @@
 name: BRUNATA Connect
 url: https://github.com/aliko100/brunata-connect
 slug: brunata_connect
-version: "0.1.1"
+version: "0.1.2"
 description: Monatliche Heizverbräuche aus dem BRUNATA-Portal Köln/Hürth über MQTT
 arch:
   - aarch64
