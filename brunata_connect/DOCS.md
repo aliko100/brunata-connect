@@ -48,6 +48,12 @@ Für die Diagnose einmal **Verbindung testen** ausführen und das Protokoll aktu
 
 Die App protokolliert weder Login-Daten noch Cookies, Antworttexte, vollständige URLs oder kWh-Werte. Die letzten Fehler stehen weiterhin in der Weboberfläche.
 
+## Korrektur der Monatszuordnung ab 0.1.3
+
+Bei vorhandenen Daten aus älteren Versionen lädt die App einmalig alle verfügbaren Jahre neu, wenn die Automatik eingeschaltet und das Konto freigegeben ist. Ein erneuter Import ersetzt die alten Werte erst, wenn für jedes zuvor gespeicherte Jahr mindestens genauso viele Ist-Werte vorliegen. Die alte Tabelle bleibt als readings_before_013 in derselben SQLite-Datei erhalten. Bei einem Fehler bleiben die alten Daten unverändert und die MQTT-Ausgabe pausiert. In diesem Fall oder bei deaktivierter Automatik **Verlauf importieren** wählen. Ein Verbindungstest ändert keine Daten.
+
+Die Monatsnamen auf der Diagrammachse haben Vorrang bei der Auswertung im Browser. Zeitstempel werden unabhängig von der Zeitzone des Servers in Europe/Berlin ausgewertet. MQTT dient nur der Übertragung an Home Assistant. Die Messdaten liegen lokal in SQLite. Die Reparatur verändert keine früheren Recorder-Einträge.
+
 ## MQTT-Migration
 
 | Entität | Discovery-Topic |

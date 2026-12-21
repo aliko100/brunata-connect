@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.1.3
+
+- Korrektur der um einen Monat verschobenen Werte. Die beschriftete Monatsachse hat Vorrang. Zeitstempel werden in Europe/Berlin ausgewertet.
+- Bei gespeicherten Werten aus früheren Versionen einmaliger Neuimport aller Jahre nach dem Start, wenn Automatik und Zugang aktiv sind. Alte Daten werden separat gesichert.
+- Bei deaktivierter Automatik oder fehlgeschlagener Reparatur bitte „Verlauf importieren“ wählen. Bis zur Reparatur werden keine alten Daten an MQTT gesendet.
+
 ## 0.1.2
 
 - Protokoll im App-Bereich mit Abrufkennung, HTTP-Status, Jahreswechsel, Diagrammprüfung, Datenbank- und MQTT-Status.
