@@ -7,6 +7,8 @@ import time
 import aiohttp
 import paho.mqtt.client as mqtt
 
+from .diagnostics import log
+
 STATE = "brunata_koeln/uvi/heizung"
 DEVICE = {
     "identifiers": ["brunata_koeln_uvi"],
@@ -134,9 +136,14 @@ class Broker:
                     if not self.online or not self.client.is_connected():
                         await asyncio.to_thread(self.close)
                         await asyncio.to_thread(self.connect, await service())
+                        log.info(
+                            "MQTT verbunden. Vorhandene Discovery-Topics=%d",
+                            sum(t in self.seen for t, _ in discovery()),
+                        )
                     payload = app.payload()
                     if payload and payload != self.sent:
                         await asyncio.to_thread(self.publish, payload)
+                        log.info("MQTT Veröffentlichung bestätigt (QoS 1).")
                 except ValueError:
                     app.log(
                         "MQTT enthält weitere oder unlesbare Daten. Veröffentlichung gestoppt. Verlauf importieren und prüfen."

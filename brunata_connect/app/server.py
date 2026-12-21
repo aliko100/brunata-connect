@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import secrets
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -9,6 +10,7 @@ from aiohttp import web
 
 from . import portal
 from .broker import Broker
+from .diagnostics import log, run_id
 from .model import DEFAULT, Store, previous, schedule, settings
 
 STATIC = Path(__file__).parent / "static"
@@ -31,6 +33,7 @@ class Connect:
         entries = self.db.errors()
         if not entries or entries[0][1] != msg:
             self.db.error(now().isoformat(), msg)
+            log.error("%s", msg)
 
     def today(self):
         return (
@@ -79,11 +82,23 @@ class Connect:
         self.job = asyncio.create_task(self.sync(mode, login, key, count))
 
     async def sync(self, mode, login, key=None, count=0):
+        token = run_id.set(secrets.token_hex(3))
+        started = time.monotonic()
+        log.info("Abruf gestartet. Modus=%s Versuch=%d", mode, count + 1)
         try:
             async with asyncio.timeout(300):
                 rows = await portal.fetch(login, mode)
             source = getattr(rows, "source", "Portal")
+            log.info(
+                "Lesen erfolgreich. Quelle=%s Ist-Monate=%d Prognosen=%d",
+                source,
+                sum(not flag for _, flag in rows),
+                sum(flag for _, flag in rows),
+            )
             if mode == "test":
+                log.info(
+                    "Verbindungstest abgeschlossen, keine Speicherung oder Veröffentlichung."
+                )
                 self.message = f"Anmeldung erfolgreich. Datenzugriff über {source}."
                 return
             target = previous(self.today())
@@ -95,6 +110,10 @@ class Connect:
                 .astimezone(ZoneInfo(self.db.get("settings", DEFAULT)["zone"]))
                 .isoformat(),
                 mode,
+            )
+            log.info(
+                "SQLite aktualisiert. Vormonat vorhanden=%s. MQTT angefordert.",
+                target in self.db.months(False),
             )
             self.broker.wake.set()
             self.message = f"Import über {source} abgeschlossen."
@@ -110,7 +129,8 @@ class Connect:
                 self.db.put(retry=None)
             self.message = str(error)
             self.log(self.message)
-        except Exception:
+        except Exception as exc:
+            log.error("Technischer Fehler. Typ=%s", type(exc).__name__)
             self.message = "Technischer Abruffehler. Portal und Netzwerk prüfen."
             if key and count < 2:
                 self.db.put(
@@ -121,14 +141,28 @@ class Connect:
                     }
                 )
                 self.message += " Wiederholung geplant."
+                log.info("Wiederholung in %d Minuten.", [15, 60][count])
             self.log(self.message)
         finally:
             self.busy = False
+            log.info(
+                "Abruf beendet nach %.1f s. %s",
+                time.monotonic() - started,
+                self.message,
+            )
+            run_id.reset(token)
 
     async def timer(self):
+        previous_due = False
         while True:
             if not self.busy:
                 due = schedule(self.db, now())
+                if due != previous_due:
+                    log.info(
+                        "Zeitplan. Nächster Abruf=%s",
+                        due[0].isoformat() if due else "inaktiv",
+                    )
+                    previous_due = due
                 if due and due[0] <= now():
                     retry = self.db.get("retry") or {}
                     self.start(
@@ -199,6 +233,8 @@ class Connect:
             raise web.HTTPBadRequest(
                 text="Eingaben, Zeitzone und Zugangsdaten prüfen."
             ) from None
+        if action in ("save", "delete", "reset", "schedule"):
+            log.info("Einstellung geändert. Aktion=%s", action)
         return web.json_response(self.status())
 
 
@@ -243,6 +279,7 @@ def create(path, ingress="172.30.32.2", background=True):
             *tasks, *([service.job] if service.job else []), return_exceptions=True
         )
         service.db.conn.close()
+        log.info("App beendet.")
 
     app = web.Application(middlewares=[guard], client_max_size=8192)
     app.cleanup_ctx.append(lifecycle)

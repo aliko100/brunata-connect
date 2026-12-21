@@ -14,6 +14,8 @@ from playwright.async_api import Error as BrowserError
 from playwright.async_api import TimeoutError as BrowserTimeout
 from playwright.async_api import async_playwright
 
+from .diagnostics import log
+
 HOST = "online.brunata-koeln.de"
 BASE = "https://" + HOST
 LOGIN = BASE + "/legacy/login?returnUrl=/dashboard"
@@ -44,15 +46,24 @@ class AuthError(Exception):
 
 class FormatError(Exception):
     messages = {
+        "http_status": "Monatsseite hat eine unerwartete HTTP-Antwort geliefert.",
+        "http_series": "Datenreihen in der HTTP-Antwort nicht eindeutig.",
+        "http_point": "Datum oder Prognosekennzeichen nicht eindeutig.",
         "period": "Abrechnungszeitraum nicht eindeutig erkannt.",
         "year": "Diagramm und ausgewähltes Kalenderjahr stimmen nicht überein.",
         "month": "Monatsachse konnte nicht zugeordnet werden.",
-        "chart": "Kein Heizungsdiagramm in kWh gefunden.",
+        "chart": "Keine auswertbare Heizungsreihe gefunden.",
+        "missing": "Monatsseite geladen, aber weder Highcharts noch SVG verfügbar.",
+        "overview": "Kein Link zum Heizungsvergleich in der Verbrauchsübersicht.",
+        "empty": "Die ausgewählte Datenreihe enthält keine Monatswerte.",
+        "unit": "Die Einheit der ausgewählten Reihe ist nicht eindeutig kWh.",
+        "svg": "Die Monatsbeschriftungen im Diagramm sind nicht eindeutig.",
         "actual": "Kein abgeschlossener Monat mit Ist-Wert verfügbar.",
         "conflict": "Widersprüchliche Werte für denselben Monat.",
     }
 
     def __init__(self, reason=None):
+        self.reason = reason if reason in self.messages else "format"
         super().__init__(
             self.messages.get(
                 reason, "Monatswerte nicht eindeutig. Diagramm und Einheit prüfen."
@@ -144,15 +155,17 @@ class MonthlyPage(HTMLParser):
 def decode_chart(page, year):
     # Options may include JS formatter references. Decode only literal JSON arrays.
     charts = [c for c in page.charts if "Monatsvergleich Heizung" in c and "kWh" in c]
-    if len(charts) != 1 or PERIOD.findall(charts[0]) != [str(year)]:
-        raise FormatError
+    if len(charts) != 1:
+        raise FormatError("chart")
+    if PERIOD.findall(charts[0]) != [str(year)]:
+        raise FormatError("year")
     start = re.search(r'(?:"series"|\bseries)\s*:\s*\[', charts[0])
     if not start:
-        raise FormatError
+        raise FormatError("http_series")
     series, _ = json.JSONDecoder().raw_decode(charts[0][start.end() - 1 :])
     current = [s for s in series if s["name"].strip().casefold() == CURRENT]
     if len(current) != 1:
-        raise FormatError
+        raise FormatError("http_series")
     rows = {}
     for point in current[0]["data"]:
         if point is None or point["y"] is None:
@@ -164,7 +177,7 @@ def decode_chart(page, year):
             or type(stamp) not in (int, float)
             or not 1e11 < stamp < 5e12
         ):
-            raise FormatError
+            raise FormatError("http_point")
         month = datetime.fromtimestamp(stamp / 1000, UTC).month
         merge(rows, (f"{year}-{month:02}", flag), number(point["y"]))
     if not rows:
@@ -184,27 +197,41 @@ async def http_months(request, history):
             max_redirects=0,
         )
         try:
+            log.info(
+                "HTTP %s Status=%d",
+                "Monatsdaten" if ajax else "Auswahlseite",
+                response.status,
+            )
             if response.status in (401, 403):
                 raise AuthError
             if response.status != 200:
-                raise FormatError
+                raise FormatError("http_status")
             doc = MonthlyPage()
             doc.feed(await response.text())
             doc.close()
+            log.info(
+                "HTTP Datenblöcke=%d Zeiträume=%d Gruppen=%d",
+                len(doc.charts),
+                len(doc.options.get("StartHp", [])),
+                len(doc.options.get("Nutzergruppe", [])),
+            )
             return doc
         finally:
             await response.dispose()
 
     first = await get({"mediumType": "Heizung"})
-    choices = first.options["StartHp"]
-    groups = first.options["Nutzergruppe"]
+    choices = first.options.get("StartHp", [])
+    if not choices:
+        raise FormatError("period")
+    groups = first.options.get("Nutzergruppe", [])
     if len(groups) != 1 or "kWh" not in groups[0][1]:
-        raise FormatError
+        raise FormatError("unit")
     years = [(period(t), v) for v, t, _ in choices]
     if not years or any(not y or v != f"01.01.{y}" for y, v in years):
-        raise FormatError
+        raise FormatError("period")
     rows = {}
     for y, v in sorted(years, reverse=True)[: None if history else 2]:
+        log.info("HTTP Monatsabruf Jahr=%d", y)
         doc = await get(
             dict(
                 startHp=v,
@@ -264,7 +291,7 @@ def parse(snapshot, selected=None):
             forecast = p.get("estimated") is True or bool(FORECAST.search(details))
             merge(rows, (m, forecast), number(raw))
     if not rows:
-        raise FormatError("chart")
+        raise FormatError("empty" if snapshot else "chart")
     return rows
 
 
@@ -289,10 +316,83 @@ CHARTS = """() => (window.Highcharts?.charts || []).filter(c=>c && c.renderTo.of
 })))"""
 
 
-async def settle(frame):
-    await frame.wait_for_function(
-        "() => window.Highcharts?.charts?.some(c=>c?.series?.length)", timeout=15000
+# The portal also renders an SVG when the global Highcharts object is absent.
+# Read only the selected series, in point order (labels can be shifted visually).
+SVG = """() => [...document.querySelectorAll('svg.highcharts-root')].filter(svg=>
+    svg.querySelector('.highcharts-title')?.textContent.trim()==='Monatsvergleich Heizung'
+).map(svg=>{
+    const legends = [...svg.querySelectorAll('.highcharts-legend-item')].filter(e=>
+        e.textContent.trim()==='Ausgewählter Abrechnungszeitraum');
+    const id = legends.length===1 && [...legends[0].classList].find(c=>/^highcharts-series-[0-9]+$/.test(c));
+    const text = sel => [...svg.querySelectorAll(sel)].map(e=>e.textContent.trim());
+    return {period:text('.highcharts-subtitle').join(' '),
+        unit:text('.highcharts-axis-title').join(' '),
+        months:text('.highcharts-xaxis-labels text'),
+        values:id ? text('.highcharts-data-labels.'+id+' text') : []};
+})"""
+
+
+def parse_svg(charts, year):
+    if len(charts) != 1:
+        raise FormatError("svg")
+    chart = charts[0]
+    labels, values = chart["months"], chart["values"]
+    log.info(
+        "SVG Jahr=%d Monatsnamen=%d Beschriftungen=%d", year, len(labels), len(values)
     )
+    if PERIOD.findall(chart["period"]) != [str(year)]:
+        raise FormatError("year")
+    if not re.fullmatch(r"Verbrauch\s+in\s+kWh", chart["unit"].strip(), re.I):
+        raise FormatError("unit")
+    if not labels or len(labels) != len(values):
+        raise FormatError("svg")
+    rows = {}
+    last = 0
+    for label, raw in zip(labels, values, strict=True):
+        short = label.lower()[:3].replace("mrz", "mär")
+        if short not in MONTHS or MONTHS.index(short) + 1 <= last:
+            raise FormatError("month")
+        last = MONTHS.index(short) + 1
+        parts = {part.strip() for part in raw.split("\u200b") if part.strip()}
+        if len(parts) != 1:
+            raise FormatError("svg")
+        value = parts.pop()
+        merge(rows, (f"{year}-{last:02}", bool(FORECAST.search(value))), number(value))
+    if not rows:
+        raise FormatError("empty")
+    return rows
+
+
+READY = """() => !!window.Highcharts?.charts?.some(c=>c?.series?.length)
+    || !!document.querySelector('svg.highcharts-root .highcharts-data-labels text')"""
+
+
+async def selected_rows(frame, year, koeln):
+    try:
+        snapshot = await frame.evaluate(CHARTS)
+    except BrowserError:
+        if not koeln:
+            raise
+        log.warning("Highcharts-Zugriff fehlgeschlagen. Prüfe SVG.")
+        return parse_svg(await frame.evaluate(SVG), year)
+    log.info(
+        "Diagramm Jahr=%d Reihen=%d Punkte=%d kWh=%s",
+        year,
+        len(snapshot),
+        sum(len(s["points"]) for s in snapshot),
+        any("kwh" in s["unit"].lower() for s in snapshot),
+    )
+    try:
+        return parse(snapshot, year)
+    except FormatError as error:
+        if not koeln or error.reason not in ("chart", "month", "empty", "unit"):
+            raise
+        log.warning("Diagrammdaten nicht lesbar (%s). Prüfe SVG.", error.reason)
+        return parse_svg(await frame.evaluate(SVG), year)
+
+
+async def settle(frame):
+    await frame.wait_for_function(READY, timeout=15000)
     await frame.wait_for_function(
         "() => !window.jQuery?.active && !document.querySelector('[aria-busy=true]')"
     )
@@ -326,27 +426,33 @@ async def read_chart(frame, history):
         raise FormatError("period")
     select, years = choices[0]
     koeln = await select.get_attribute("id") == "StartHp"
+    log.info("Browser Zeiträume=%d Kölner Jahresauswahl=%s", len(years), koeln)
     rows = {}
     for v, y, active in sorted(years, key=lambda x: x[2], reverse=True):
         if not active:
             if not history and y < max(t[1] for t in years) - 1:
                 continue
-            before = await frame.evaluate(CHARTS)
+            log.info("Wechsel zu Jahr=%d", y)
+            before = None if koeln else await frame.evaluate(CHARTS)
             await select.select_option(v, force=True)
             if koeln:
                 await frame.wait_for_function(
                     """year => window.Highcharts?.charts?.some(c=>c?.renderTo.offsetWidth &&
-                    c.subtitle?.textStr?.includes('01.01.' + year))""",
+                    c.subtitle?.textStr?.includes('01.01.' + year)) ||
+                    [...document.querySelectorAll('svg.highcharts-root .highcharts-subtitle')].some(e=>e.textContent.includes('01.01.'+year))""",
                     arg=y,
                     timeout=20000,
                 )
             await settle(frame)
-            if (
-                await select.input_value() != v
-                or await frame.evaluate(CHARTS) == before
+            if await select.input_value() != v or (
+                not koeln and await frame.evaluate(CHARTS) == before
             ):
                 raise FormatError
-        batch = parse(await frame.evaluate(CHARTS), y)
+        if await frame.locator(
+            "#Cumulated_Value:checked,#Witterungsbereinigt_Value:checked,#Relative_Value:checked"
+        ).count():
+            raise FormatError("unit")
+        batch = await selected_rows(frame, y, koeln)
         if not any(m.startswith(str(y)) for m, _ in batch):
             raise FormatError("year")
         for key, value in batch.items():
@@ -354,6 +460,61 @@ async def read_chart(frame, history):
     if not rows:
         raise FormatError
     return rows
+
+
+async def find_chart(page, timeout):
+    deadline = asyncio.get_running_loop().time() + timeout
+    while asyncio.get_running_loop().time() < deadline:
+        for frame in page.frames:
+            if frame.is_detached() or urlsplit(frame.url).netloc != HOST:
+                continue
+            if (
+                "login" in urlsplit(frame.url).path.lower()
+                or await frame.locator("input[type=password]").count()
+            ):
+                raise AuthError
+            if await frame.evaluate(READY):
+                return frame
+        await asyncio.sleep(0.3)
+    log.warning(
+        "Monatsansicht nicht bereit. Frames=%d Jahresauswahl=%d Datenblöcke=%d SVG=%d",
+        len(page.frames),
+        await page.locator("select#StartHp").count(),
+        await page.locator('script[type="text/plain"][data-chart-id]').count(),
+        await page.locator("svg.highcharts-root").count(),
+    )
+    return None
+
+
+async def browser_months(page, history):
+    response = await page.goto(COMPARE, wait_until="domcontentloaded")
+    log.info("Browser Monatsseite HTTP=%s", response.status if response else "-")
+    if response and response.status in (401, 403):
+        raise AuthError
+    frame = await find_chart(page, 20)
+    if frame is None:
+        log.warning("Öffne den Monatsvergleich über die Verbrauchsübersicht.")
+        response = await page.goto(
+            BASE + "/legacy/Uvi/Nutzer/Index", wait_until="domcontentloaded"
+        )
+        log.info("Übersicht HTTP=%s", response.status if response else "-")
+        if "login" in urlsplit(page.url).path.lower():
+            raise AuthError
+        link = page.locator('a[href*="MonthCompare?mediumType=Heizung"]')
+        try:
+            await link.first.wait_for(state="attached", timeout=10000)
+        except BrowserTimeout as error:
+            raise FormatError("overview") from error
+        await page.goto(
+            COMPARE,
+            referer=BASE + "/legacy/Uvi/Nutzer/Index",
+            wait_until="domcontentloaded",
+        )
+        frame = await find_chart(page, 25)
+    if frame is None:
+        raise FormatError("missing")
+    log.info("Monatsansicht geladen. Eingebetteter Frame=%s", frame != page.main_frame)
+    return Readings(await read_chart(frame, history), "Diagramm")
 
 
 async def extract(page, login, mode):
@@ -366,7 +527,33 @@ async def extract(page, login, mode):
 
     await page.route("**/*", restrict)
     page.set_default_timeout(15000)
-    await page.goto(LOGIN, wait_until="domcontentloaded")
+
+    def resource(response):
+        if response.status >= 400 and response.request.resource_type in (
+            "document",
+            "script",
+            "xhr",
+            "fetch",
+        ):
+            log.warning(
+                "Ressource Typ=%s HTTP=%d",
+                response.request.resource_type,
+                response.status,
+            )
+
+    def failed(request):
+        if request.resource_type in ("document", "script", "xhr", "fetch"):
+            log.warning(
+                "Anfrage fehlgeschlagen. Typ=%s Portalhost=%s",
+                request.resource_type,
+                urlsplit(request.url).netloc == HOST,
+            )
+
+    page.on("requestfailed", failed)
+    page.on("response", resource)
+    page.on("pageerror", lambda _: log.warning("JavaScript-Fehler im Portal."))
+    response = await page.goto(LOGIN, wait_until="domcontentloaded")
+    log.info("Anmeldeseite HTTP=%s", response.status if response else "-")
     if urlsplit(page.url).netloc != HOST or urlsplit(page.url).scheme != "https":
         raise AuthError
     await page.locator("#username").fill(login["email"])
@@ -377,27 +564,22 @@ async def extract(page, login, mode):
                 && !document.querySelector('input[type=password]')""")
     except BrowserTimeout as e:
         raise AuthError from e
+    log.info("Anmeldeseite verlassen. Starte HTTP-Abruf.")
     try:
         return Readings(await http_months(page.request, mode == "history"), "HTTP")
-    except (FormatError, KeyError, TypeError, ValueError, AttributeError, BrowserError):
-        # Non-JSON chart options or an unsupported layout require the rendered chart.
-        pass
-    response = await page.goto(COMPARE, wait_until="domcontentloaded")
-    if response and response.status in (401, 403):
-        raise AuthError
-    for _ in range(60):
-        for frame in page.frames:
-            if (
-                "login" in urlsplit(frame.url).path.lower()
-                or await frame.locator("input[type=password]").count()
-            ):
-                raise AuthError
-            if await frame.evaluate(
-                "() => !!window.Highcharts?.charts?.some(c=>c?.series?.length)"
-            ):
-                return Readings(await read_chart(frame, mode == "history"), "Diagramm")
-        await asyncio.sleep(0.25)
-    raise FormatError("chart")
+    except (
+        FormatError,
+        KeyError,
+        TypeError,
+        ValueError,
+        AttributeError,
+        BrowserError,
+    ) as error:
+        log.warning(
+            "HTTP-Auswertung abgebrochen. Grund=%s. Wechsle zur Browseransicht.",
+            error.reason if isinstance(error, FormatError) else type(error).__name__,
+        )
+    return await browser_months(page, mode == "history")
 
 
 async def fetch(login, mode):
