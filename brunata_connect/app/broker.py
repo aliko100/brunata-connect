@@ -53,6 +53,22 @@ class Broker:
         self.online = False
         self.wake = asyncio.Event()
         self.sent = None
+        self._generation = 0
+        self._handoff = threading.Lock()
+
+    async def output_changed(self):
+        # Only the event loop advances the generation and records confirmations.
+        self._generation += 1
+        self.sent = None
+        self.wake.set()
+        if self._handoff.locked():
+            # A worker may already have passed the check. Finish only its local
+            # handoff to Paho before confirming the change, never the broker ACK.
+            await asyncio.to_thread(self._finish_handoff)
+
+    def _finish_handoff(self):
+        with self._handoff:
+            pass
 
     def connect(self, cfg):
         self.ready = threading.Event()
@@ -105,7 +121,9 @@ class Broker:
         self.online = client.is_connected()
         self.sent = None
 
-    def publish(self, payload):
+    def publish(self, payload, generation=None):
+        if generation is None:
+            generation = self._generation
         if (
             self.latest and self.latest > payload["last_month_period"]
         ) or self.history.difference(payload.get("monthly_kwh", {})):
@@ -113,14 +131,15 @@ class Broker:
         for topic, body in [*discovery(), (STATE, payload)]:
             if topic != STATE and topic in self.seen:
                 continue
-            info = self.client.publish(
-                topic, json.dumps(body, allow_nan=False), qos=1, retain=True
-            )
+            encoded = json.dumps(body, allow_nan=False)
+            with self._handoff:
+                if generation != self._generation:
+                    return
+                info = self.client.publish(topic, encoded, qos=1, retain=True)
             info.wait_for_publish(timeout=10)
             if not info.is_published():
                 raise ConnectionError
             self.seen.add(topic)
-        self.sent = payload
 
     def close(self):
         self.online = False
@@ -132,24 +151,42 @@ class Broker:
         try:
             while True:
                 self.wake.clear()
+                if app.output!="mqtt":
+                    if hasattr(self,"client"):
+                        await asyncio.to_thread(self.close)
+                    self.sent=None
+                    await self.wake.wait()
+                    continue
+                generation = self._generation
                 try:
                     if not self.online or not self.client.is_connected():
                         await asyncio.to_thread(self.close)
                         await asyncio.to_thread(self.connect, await service())
+                        if generation != self._generation:
+                            continue
                         log.info(
                             "MQTT verbunden. Vorhandene Discovery-Topics=%d",
                             sum(t in self.seen for t, _ in discovery()),
                         )
                     payload = app.payload()
-                    if payload and payload != self.sent:
-                        await asyncio.to_thread(self.publish, payload)
+                    if app.output=="mqtt" and payload and payload != self.sent:
+                        await asyncio.to_thread(self.publish, payload, generation)
+                        if generation != self._generation:
+                            continue
+                        self.sent = payload
                         log.info("MQTT Veröffentlichung bestätigt (QoS 1).")
                 except ValueError:
+                    if generation != self._generation:
+                        continue
                     app.log(
                         "MQTT enthält weitere oder unlesbare Daten. Veröffentlichung gestoppt. Verlauf importieren und prüfen."
                     )
                 except Exception:
+                    if generation != self._generation:
+                        continue
                     await asyncio.to_thread(self.close)
+                    if generation != self._generation:
+                        continue
                     app.log(
                         "MQTT nicht erreichbar. Mosquitto und Supervisor-Dienst prüfen."
                     )
@@ -158,4 +195,5 @@ class Broker:
                 except TimeoutError:
                     pass
         finally:
+            await self.output_changed()
             await asyncio.to_thread(self.close)
