@@ -505,8 +505,17 @@
         "value": "18rem"
       },
       {
+        "name": "viewport-narrow-title",
+        "value": "11rem"
+      },
+      {
         "name": "container-chart",
         "value": "42rem"
+      },
+      {
+        "name": "container-chart-table",
+        "value": "21rem",
+        "comparison": "<="
       },
       {
         "name": "container-months",
@@ -530,11 +539,6 @@
       {
         "name": "container-chart-three-columns",
         "value": "13rem",
-        "comparison": "<="
-      },
-      {
-        "name": "container-chart-title",
-        "value": "9rem",
         "comparison": "<="
       }
     ],
@@ -581,6 +585,10 @@
         "textTitle": "1rem",
         "settingsSelectSize": ".875rem",
         "settingsSelectPaddingInline": ".25rem"
+      },
+      {
+        "maxWidth": "11rem",
+        "textTitle": ".875rem"
       }
     ],
     "forcedColors": {

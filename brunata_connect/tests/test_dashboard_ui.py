@@ -21,6 +21,8 @@ class Dashboard(AioHTTPTestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.enterContext(patch("app.server.Connect.today", return_value=date(2026, 4, 5)))
+        self.enterContext(patch.dict(os.environ, SUPERVISOR_TOKEN=""))
+        self.fetch = self.enterContext(patch("app.portal.fetch", return_value={("2026-03", False): 0}))
         pw = await self.enterAsyncContext(async_playwright())
         browser = await pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
         self.addAsyncCleanup(browser.close)
@@ -41,6 +43,10 @@ class Dashboard(AioHTTPTestCase):
         await self.page.goto(self.url)
         await expect(self.page.locator("#email")).to_be_in_viewport(timeout=1500)
         self.assertFalse(await self.page.is_visible("#bars"))
+        await expect(self.page.locator("#tariff")).to_be_hidden(timeout=500)
+        await expect(self.page.locator("#schedule")).to_be_hidden()
+        await expect(self.page.locator("#test")).to_be_hidden()
+        await expect(self.page.locator("#devicePanel")).to_be_hidden()
 
     async def test_missing_target_keeps_last_measured_zero(self):
         await self.data()
@@ -71,7 +77,8 @@ class Dashboard(AioHTTPTestCase):
         await expect(self.page.locator("#monthCost")).to_contain_text("4,25 €")
 
     async def test_theme_survives_reload(self):
-        await self.page.goto(self.url)
+        await self.data()
+        await self.page.click("#settingsNav")
         await expect(self.page.locator("#theme")).to_be_visible(timeout=1200)
         await self.page.select_option("#theme", "dark")
         await self.page.reload()
@@ -146,20 +153,22 @@ class Dashboard(AioHTTPTestCase):
         await expect(self.page.locator("#email")).to_be_visible()
         await expect(self.page.locator("#retry")).to_be_hidden()
 
-    async def test_device_pairing_code_hidden_on_navigation(self):
+    async def test_empty_settings_do_not_offer_discovery_before_import(self):
+        self.db.put(settings=dict(DEFAULT, enabled=False))
+        await self.page.goto(self.url)
+        await expect(self.page.locator("#reset")).to_be_visible()
+        await expect(self.page.locator("#discover")).to_be_hidden(timeout=700)
+        await expect(self.page.locator("#deviceState")).to_contain_text("Import")
+
+    async def test_device_setup_can_resume_in_settings(self):
         await self.data()
-        await self.page.click("#settingsNav")
-        await self.page.select_option("#output", "device")
-        await self.page.click("#outputForm button")
-        await self.page.click("#pair")
-        await expect(self.page.locator("#codeBox")).to_be_visible()
-        await self.page.click("#overviewNav")
-        await self.page.click("#settingsNav")
-        await expect(self.page.locator("#codeBox")).to_be_hidden()
-        self.assertFalse(await self.page.input_value("#code"))
+        await self.page.click("#openDevice")
+        await expect(self.page.locator("#discover")).to_be_visible(timeout=900)
+        await expect(self.page.locator("#finishSetup")).to_be_hidden()
+        await expect(self.page.locator("#devicePanel input, #devicePanel select")).to_have_count(0)
 
     async def test_automatic_dark_follows_accessible_host(self):
-        await self.page.goto(self.url)
+        await self.data()
         await self.page.evaluate("""() => {
             document.documentElement.style.colorScheme = 'dark'
             const frame = document.createElement('iframe')
@@ -167,6 +176,7 @@ class Dashboard(AioHTTPTestCase):
             document.body.append(frame)
         }""")
         frame = self.page.frame_locator("iframe")
+        await frame.locator("#settingsNav").click()
         await expect(frame.locator("#email")).to_be_visible()
         await expect(frame.locator("html")).to_have_css("color-scheme", "dark")
         await frame.locator("#theme").select_option("light")
@@ -177,7 +187,42 @@ class Dashboard(AioHTTPTestCase):
         await self.page.fill("#email", "demo@example.org")
         await self.page.fill("#password", "fake")
         await self.page.press("#password", "Enter")
-        await expect(self.page.locator("#history")).to_be_focused(timeout=1200)
+        await expect(self.page.locator("#discover")).to_be_visible(timeout=3500)
+        await expect(self.page.locator("#settingsTitle")).to_be_focused()
+        await expect(self.page.locator("#importResult")).to_contain_text("März 2026")
+        await self.page.reload()
+        await self.page.click("#finishSetup")
+        await expect(self.page.locator("#month")).to_have_text("0 kWh")
+        await self.page.click("#settingsNav")
+        await expect(self.page.locator("#pwHint")).to_be_visible(timeout=700)
+        self.assertFalse(await self.page.locator("#password").evaluate("e => e.required"))
+        await self.page.reload()
+        await expect(self.page.locator("#month")).to_be_visible()
+        self.fetch.assert_awaited_once()
+
+    async def test_interrupted_setup_can_edit_login_or_retry(self):
+        self.db.put(setup_pending=True, login={"email":"demo@example.org", "password":"fake"})
+        await self.page.goto(self.url)
+        await expect(self.page.locator("#retryImport")).to_be_visible(timeout=900)
+        await self.page.click("#editLogin")
+        await expect(self.page.locator("#email")).to_be_focused()
+        await self.page.reload()
+        await self.page.click("#retryImport")
+        await expect(self.page.locator("#discover")).to_be_visible(timeout=3500)
+
+    async def test_initial_auth_error_can_be_corrected(self):
+        from app.portal import AuthError
+        self.fetch.side_effect = [AuthError(), {("2026-02", False): 25}]
+        await self.page.goto(self.url)
+        await self.page.fill("#email", "demo@example.org")
+        await self.page.fill("#password", "incorrect")
+        await self.page.click("#save")
+        await expect(self.page.locator("#message")).to_contain_text("Anmeldung", timeout=3500)
+        await expect(self.page.locator("#password")).to_be_focused()
+        self.assertEqual(await self.page.input_value("#password"), "")
+        await self.page.fill("#password", "corrected")
+        await self.page.click("#save")
+        await expect(self.page.locator("#discover")).to_be_visible(timeout=3500)
 
     async def test_http_conflict_explains_running_import(self):
         await self.data()
@@ -200,23 +245,13 @@ class Dashboard(AioHTTPTestCase):
         await self.page.locator("home-assistant").evaluate("ha => ha.style.colorScheme='dark'")
         await expect(frame.locator("html")).to_have_css("color-scheme", "dark", timeout=900)
 
-    async def test_device_label_fits_and_unpaired_switch_needs_no_confirmation(self):
+    async def test_discovery_failure_does_not_block_consumption(self):
+        self.db.put(setup_pending=True)
         await self.data()
-        await self.page.set_viewport_size({"width": 320, "height": 640})
-        await self.page.click("#settingsNav")
-        await self.page.select_option("#output", "device")
-        await self.page.click("#outputForm button")
-        await expect(self.page.locator("#pair")).to_be_visible()
-        fits = await self.page.locator("#output").evaluate("""e => {
-            const ctx = document.createElement('canvas').getContext('2d')
-            ctx.font = getComputedStyle(e).font
-            return ctx.measureText(e.selectedOptions[0].text).width < e.clientWidth - 44
-        }""")
-        with self.subTest("device fits"):
-            self.assertTrue(fits)
-        await self.page.select_option("#output", "local")
-        await self.page.click("#outputForm button")
-        await expect(self.page.locator("#pair")).to_be_hidden(timeout=1200)
+        await self.page.click("#discover")
+        await expect(self.page.locator("#discover")).to_contain_text("Erneut")
+        await self.page.click("#finishSetup")
+        await expect(self.page.locator("#month")).to_be_visible()
 
     async def test_dashboard_periods_and_forecast_spacing(self):
         self.db.put(tariff={"price_ct": "12.5", "base_eur": "4.25"})
@@ -295,19 +330,17 @@ class Dashboard(AioHTTPTestCase):
             ("schedule", "#schedule button", "#regular", "17", "18"),
             ("portal", "#save", "#email", "first@example.org", "second@example.org"),
             ("portal", "#save", "#password", "example", "new-example"),
-            ("outputForm", "#outputForm button", "#output", "device", "mqtt"),
         ):
             with self.subTest(field):
                 release = await self.delay_next_response()
                 if form == "portal":
                     await page.fill("#email", "first@example.org")
                     await page.fill("#password", "example")
-                edit = page.select_option if form == "outputForm" else page.fill
-                await edit(field, submitted)
+                await page.fill(field, submitted)
                 async with page.expect_request("**/api"):
                     await page.click(button)
                 try:
-                    await edit(field, draft)
+                    await page.fill(field, draft)
                 finally:
                     release.set()
                 await expect(page.locator(button)).to_be_enabled()
@@ -320,8 +353,7 @@ class Dashboard(AioHTTPTestCase):
                     self.assertEqual(await page.input_value(field), draft)
                 self.assertIn("nicht gespeichert", await page.inner_text(f"#{form} [role=status]"))
 
-    async def test_pair_error_near_trigger(self):
-        self.db.put(output="device")
+    async def test_discovery_error_near_trigger(self):
         await self.data()
         await self.page.click("#settingsNav")
         for kind in ("conflict", "offline"):
@@ -333,20 +365,44 @@ class Dashboard(AioHTTPTestCase):
                 else:
                     await self.page.route("**/api", lambda route: route.abort(), times=1)
                     expected = "Verbindung"
-                await self.page.click("#pair")
+                await self.page.click("#discover")
                 status = self.page.locator("#devicePanel [role=status]")
                 await expect(status).to_contain_text(expected, timeout=1000)
                 await expect(status).to_be_in_viewport()
 
-    async def test_unchanged_output_confirms_correct_action(self):
-        await self.data()
-        await self.page.click("#settingsNav")
-        await self.page.fill("#base_eur", "1")
-        await self.page.fill("#price_ct", "12")
-        await self.page.click("#tariff [type=submit]")
-        await self.page.click("#outputForm button")
-        await expect(self.page.locator("#outputForm [role=status]")).to_contain_text(
-            "Ausgabe", timeout=1000)
+    async def test_connecting_opens_device_section_and_preserves_focus(self):
+        await self.page.clock.install()
+        with patch("app.server.Connect.device_state", return_value="connecting") as device:
+            await self.data()
+            await self.page.click("#openDevice")
+            await expect(self.page.locator("#deviceState")).to_be_focused(timeout=800)
+            device.return_value = "ready"
+            await self.poll_status()
+            await self.page.keyboard.press("Tab")
+            await expect(self.page.locator("#integrations")).to_be_focused()
+
+    async def test_ready_links_to_local_integrations_without_credentials(self):
+        self.db.put(setup_pending=True)
+        with patch("app.server.Connect.device_state", return_value="ready"):
+            await self.data()
+            link = self.page.locator("#integrations")
+            await expect(link).to_be_visible()
+            await expect(link).to_have_attribute("href", "/config/integrations/dashboard")
+            await expect(link).to_have_attribute("rel", "noopener noreferrer")
+            await expect(self.page.locator("#deviceState")).to_contain_text("Entdeckt")
+            help_button = self.page.locator("#deviceHelp summary")
+            await expect(help_button).to_be_visible(timeout=700)
+            await expect(self.page.locator("#installLinks")).to_be_hidden()
+            await help_button.press("Enter")
+            await expect(self.page.locator("#deviceHelp")).to_contain_text("Integration hinzufügen")
+            await expect(self.page.locator("#installLinks a")).to_have_count(2)
+            await expect(self.page.locator("#installLinks a").first).to_be_visible()
+            await expect(self.page.get_by_role("link", name="Anleitung ohne HACS")).to_have_attribute(
+                "href", "https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md#installation-ohne-hacs",
+                timeout=700,
+            )
+            await help_button.press("Enter")
+            await expect(self.page.locator("#installLinks")).to_be_hidden()
 
     async def test_tariff_focus_clears_amount(self):
         self.db.put(tariff={"price_ct": "12.5", "base_eur": "4.25"})
@@ -448,16 +504,36 @@ class Dashboard(AioHTTPTestCase):
             "Letzter erfolgreicher Abruf", timeout=900)
         await self.page.click("#openErrors")
         await expect(self.page.locator("#errors")).to_be_visible()
-        await expect(self.page.locator("#settings summary")).to_be_focused()
+        await expect(self.page.locator("#errorLog summary")).to_be_focused()
 
-    async def test_mqtt_offline_keeps_history_and_offers_recovery(self):
-        self.db.put(output="mqtt")
+    async def test_scheduled_reason_and_missing_months_are_distinct(self):
+        clock = datetime(2026, 4, 17, tzinfo=UTC)
+        self.enterContext(patch("app.server.now", return_value=clock))
+        self.db.put(since=clock.timestamp())
         await self.data()
-        await expect(self.page.locator("#mqtt")).to_contain_text("MQTT offline")
-        await expect(self.page.locator("#month")).to_be_visible()
-        await expect(self.page.locator("#openOutput")).to_be_visible(timeout=900)
-        await self.page.click("#openOutput")
-        await expect(self.page.locator("#output")).to_be_focused()
+        await expect(self.page.locator("#next")).to_contain_text("Kontrolle")
+        await expect(self.page.locator("#gaps")).to_contain_text("März 2025")
+        await expect(self.page.locator("#gaps")).not_to_contain_text("März 2026")
+        self.db.put(retry={"at":clock.timestamp() + 900, "key":"2026-04-regular", "count":1})
+        await self.page.reload()
+        await expect(self.page.locator("#next")).to_contain_text("Wiederholung")
+        self.db.put(retry=None)
+        self.db.save({("2026-03", False): 0}, clock.isoformat(), "manual")
+        await self.page.reload()
+        await expect(self.page.locator("#next")).to_contain_text("Monatsabruf")
+        await expect(self.page.locator("#missing")).to_be_empty()
+
+    async def test_sync_reports_changes_and_gaps(self):
+        await self.data()
+        await expect(self.page.locator("#syncResult")).to_contain_text("4 neue", timeout=1000)
+        self.db.save({("2026-01", False): 123}, "2026-04-04T11:00:00Z", "history")
+        await self.page.reload()
+        await expect(self.page.locator("#syncResult")).to_contain_text("Januar 2026")
+        await expect(self.page.locator("#syncResult")).to_contain_text("korrigiert")
+        await expect(self.page.locator("#missing")).to_contain_text("März 2026")
+        self.db.save({("2026-01", False): 123}, "2026-04-04T12:00:00Z", "history")
+        await self.page.reload()
+        await expect(self.page.locator("#syncResult")).to_contain_text("unverändert")
 
     async def test_removing_tariff_clears_field_error(self):
         self.db.put(tariff={"price_ct": "12.5", "base_eur": "4.25"})
@@ -499,7 +575,7 @@ class Dashboard(AioHTTPTestCase):
             await page.click("#settingsNav")
         return other
 
-    async def poll_tariff(self):
+    async def poll_status(self):
         async with self.page.expect_response("**/api") as response:
             await self.page.clock.fast_forward(31000)
         await (await response.value).finished()
@@ -516,12 +592,12 @@ class Dashboard(AioHTTPTestCase):
         other = await self.open_tariff_windows()
         page = self.page
         await self.save_tariff(other, "12.7", "6,90")
-        await self.poll_tariff()
+        await self.poll_status()
         await expect(page.locator("#price_ct")).to_have_value("12,7", timeout=1000)
         await expect(page.locator("#base_eur")).to_have_value("6,90")
         await self.save_tariff(page, "12,7", "6,90")
         await self.save_tariff(other, "15", "3")
-        await self.poll_tariff()
+        await self.poll_status()
         await expect(page.locator("#cost")).to_have_text("28,50 €")
         await expect(page.locator("#price_ct")).to_have_value("15")
         await expect(page.locator("#base_eur")).to_have_value("3")
@@ -529,7 +605,7 @@ class Dashboard(AioHTTPTestCase):
         other.once("dialog", lambda dialog: dialog.accept())
         await other.click("#removePrice")
         await expect(other.locator("#removePrice")).to_be_hidden()
-        await self.poll_tariff()
+        await self.poll_status()
         await expect(page.locator("#price_ct")).to_have_value("")
         await expect(page.locator("#base_eur")).to_have_value("")
         await expect(page.locator("#removePrice")).to_be_hidden()
@@ -540,7 +616,7 @@ class Dashboard(AioHTTPTestCase):
         page = self.page
         await page.fill("#price_ct", "13,")
         await self.save_tariff(other, "15", "3")
-        await self.poll_tariff()
+        await self.poll_status()
         await expect(page.locator("#cost")).to_have_text("28,50 €")
         await expect(page.locator("#price_ct")).to_have_value("13,")
         await expect(page.locator("#base_eur")).to_have_value("6,90")
@@ -553,7 +629,7 @@ class Dashboard(AioHTTPTestCase):
         await page.fill("#price_ct", "13,5")
         await expect(page.locator("#priceError")).to_be_hidden()
         await expect(status).to_contain_text("geändert", timeout=1000)
-        await self.poll_tariff()
+        await self.poll_status()
         await expect(status).to_contain_text("geändert")
         await submit.click()
         await expect(status).to_have_text("Tarif gespeichert.")
@@ -569,11 +645,11 @@ class Dashboard(AioHTTPTestCase):
         await page.fill("#price_ct", "15")
         await page.fill("#base_eur", "3,00")
         await self.save_tariff(other, "12", "1")
-        await self.poll_tariff()
+        await self.poll_status()
         status = page.locator("#tariff [role=status]")
         await expect(status).to_contain_text("geändert", timeout=1000)
         await self.save_tariff(other, "15", "3")
-        await self.poll_tariff()
+        await self.poll_status()
         await expect(status).to_be_empty()
         await expect(page.locator("#base_eur")).to_be_focused()
 
@@ -582,7 +658,7 @@ class Dashboard(AioHTTPTestCase):
         page = self.page
         await page.fill("#price_ct", "11")
         await self.save_tariff(other, "15", "3")
-        await self.poll_tariff()
+        await self.poll_status()
         status = page.locator("#tariff [role=status]")
         await expect(status).to_contain_text("geändert")
         await page.fill("#price_ct", "15")
@@ -590,7 +666,7 @@ class Dashboard(AioHTTPTestCase):
         await expect(status).to_be_empty(timeout=900)
         await page.fill("#price_ct", "17")
         await self.save_tariff(other, "16", "2")
-        await self.poll_tariff()
+        await self.poll_status()
         await expect(status).to_contain_text("geändert")
         page.once("dialog", lambda dialog: dialog.accept())
         await page.click("#removePrice")
@@ -611,7 +687,7 @@ class Dashboard(AioHTTPTestCase):
                 await page.fill("#base_eur", "3")
                 await page.fill(field, draft)
                 await self.save_tariff(other, rate, "3")
-                await self.poll_tariff()
+                await self.poll_status()
                 self.assertEqual(await page.input_value(field), draft)
                 await expect(page.locator("#tariff [role=status]")).to_contain_text("geändert")
 
@@ -620,12 +696,10 @@ class Dashboard(AioHTTPTestCase):
         await page.goto(self.url)
         await expect(page.locator("#email")).to_be_visible()
         await expect(page.locator("#reset")).to_be_hidden()
-        for case in ("output", "pair", "schedule", "error", "forecast", "deleted"):
+        for case in ("device", "schedule", "error", "forecast", "deleted"):
             with self.subTest(case):
-                if case == "output":
-                    self.db.put(output="mqtt")
-                elif case == "pair":
-                    self.db.put(output="device", device_digest="fixture")
+                if case == "device":
+                    self.db.put(device_token="fixture")
                 elif case == "schedule":
                     self.db.put(settings=dict(DEFAULT, regular=11, enabled=False))
                 elif case == "error":
@@ -633,9 +707,8 @@ class Dashboard(AioHTTPTestCase):
                 elif case == "forecast":
                     self.db.save({("2026-05", True): 100}, "2026-04-04T00:00:00Z", "history")
                 else:
-                    await page.fill("#email", "demo@example.org")
-                    await page.fill("#password", "example")
-                    await page.click("#save")
+                    self.db.put(login={"email":"demo@example.org", "password":"fake"}, identity="fixture")
+                    await page.reload()
                     await page.click("#settingsNav")
                     await expect(page.locator("#reset")).to_be_hidden()
                     page.once("dialog", lambda dialog: dialog.accept())

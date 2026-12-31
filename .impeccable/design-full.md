@@ -196,7 +196,7 @@ Die Werte ohne Suffix im Kopf gelten für Hell. `-dark` dokumentiert die unter `
 
 ## Typography
 
-**Schriftfamilie.** Die App übernimmt die Systemschrift mit generischem Sans-Serif-Fallback. Der Verbindungscode verwendet `monospace`. Tabellarische Ziffern halten Vergleiche beim Wechsel des Monats ruhig.
+**Schriftfamilie.** Die App übernimmt die Systemschrift mit generischem Sans-Serif-Fallback. Tabellarische Ziffern halten Vergleiche beim Wechsel des Monats ruhig.
 
 ### Hierarchy
 
@@ -216,6 +216,7 @@ Die Werte ohne Suffix im Kopf gelten für Hell. `-dark` dokumentiert die unter `
 | bis 43rem | 1rem | 1.25rem | Navigation unter der Marke. Einstellungen einspaltig. Abruf ohne Symbol. |
 | bis 22rem | .75rem | 1.125rem | Kompakter Rand und kleinere Kennzahlen. |
 | bis 18rem | .5rem | 1.125rem | Marke zweizeilig. Navigation und Kennzahlen einspaltig. Seitentitel 1.125rem, Abschnittstitel 1rem. |
+| bis 11rem | .5rem | 1.125rem | Abschnittstitel in .875rem bei stark vergrößerter Grundschrift. |
 
 Sobald einer der vier Werttexte mehr als zwölf Zeichen enthält, begrenzt `.summary.wide` die Übersicht auf zwei Spalten und bis 43rem auf eine. Feldgruppen verteilen sich automatisch auf Spalten ab 10rem, bei weniger Platz auf die verfügbare Breite.
 
@@ -226,7 +227,7 @@ Sobald einer der vier Werttexte mehr als zwölf Zeichen enthält, begrenzt `.sum
 | Säulenbereich bis 27rem oder unter 528px | Die Monatskürzel wechseln zwischen zwei Reihen. Die Ziele sind `clamp(24px, 16.66cqi, max(44px, 2rem))` breit und `max(44px, 1.75rem)` hoch. |
 | Diagramm bis 16rem oder unter 318px | Vier Tasten pro Zeile in Kalenderreihenfolge. Die zwölf Säulenpositionen bleiben erhalten. |
 | Diagramm bis 13rem | Drei Tasten pro Zeile. |
-| Diagramm bis 9rem | Der Diagrammtitel nutzt die Grundgröße von 1rem. |
+| Tabelle bis 21rem Diagrammbreite | Monatsname über zwei gleich breiten Jahresspalten. |
 
 ## Elevation & Depth
 
@@ -238,6 +239,8 @@ Felder und gefüllte oder umrandete Tasten teilen den Kontrollradius. Navigation
 
 ## Components
 
+**Ersteinrichtung.** Eine Spalte mit maximal 36rem Breite. Die Hausmarke und „Schritt 1 von 2“ stehen über dem Portalzugang. Beim Import bleibt die Fortschrittsmeldung im selben Schritt. Bei einem Fehler sind erneuter Versuch und Zugangskorrektur erreichbar. „Schritt 2 von 2“ zeigt den letzten Messmonat und den Verbindungsstatus. „Zum Verbrauch“ bleibt sichtbar, auch wenn die Integration noch fehlt. Der native Home-Assistant-Dialog zeigt als einziges Feld die Sensoren.
+
 **Navigation.** „Verbrauch“ und „Einstellungen“ wechseln die Ansicht. Eine 3px starke Unterkante markiert `aria-current="page"`. Die Mindesthöhe wechselt bei 43rem von 64 auf 46px. Nur ohne Wunsch nach reduzierter Bewegung wechseln Rahmen- und Textfarbe über 160ms mit `ease-out`. Bei `prefers-reduced-motion: reduce` erfolgt der Wechsel sofort.
 
 **Aktionen.** „Jetzt abrufen“ ist gefüllt, „Verlauf importieren“ umrandet. Der Tarifzugang ist unterstrichen, das Löschen als roter Text benannt. Beim Zeigen mit der Maus erhalten aktive Tasten eine Unterstreichung, die sekundäre zusätzlich einen weichen Hintergrund. Drücken senkt die Helligkeit auf 85 %, Deaktivieren die Deckkraft auf 55 %. Im kompakten Monatsraster entfällt der Helligkeitsfilter.
@@ -246,13 +249,13 @@ Felder und gefüllte oder umrandete Tasten teilen den Kontrollradius. Navigation
 
 **Erzwungene Farben.** Bei `forced-colors: active` verwenden aktivierte Primäraktionen im Hauptbereich `ButtonText`. Die Navigation unterstreicht die aktuelle Ansicht mit 3px und verwendet `Highlight` für den Fokus. Nur Diagrammzeichen und Legendenmuster setzen `forced-color-adjust: none` und zeichnen mit `CanvasText` auf `Canvas`. Die Vorjahresmessung erscheint als Umriss, die Vorjahresprognose bleibt mit `CanvasText` schraffiert. Das ausgewählte Monatskürzel ist unterstrichen.
 
-**Rückmeldung.** Ohne Zugang und Daten öffnet sich die Einrichtung. Bei leerem Verlauf erklärt ein Text den nächsten Schritt. Ohne hinterlegten Zugang erscheint „Lokale Daten zurücksetzen“, sobald etwa ein Zeitplan, eine Geräteausgabe oder ein Fehler gespeichert ist. Beim leeren Erststart bleibt die Aktion ausgeblendet.
+**Rückmeldung.** Ohne Zugang und Daten öffnet sich die Einrichtung. Bei leerem Verlauf erklärt ein Text den nächsten Schritt. Ohne hinterlegten Zugang erscheint „Lokale Daten zurücksetzen“, sobald etwa ein Zeitplan, eine Geräteverbindung oder ein Fehler gespeichert ist. Beim leeren Erststart bleibt die Aktion ausgeblendet.
 
 Bei ungültigem Tarif oder einem Kontrolltag vor oder am Abruftag erhält das erste beanstandete Feld beim Absenden den Fokus. Die zugehörige Meldung mit `role="alert"` ist über `aria-describedby` verknüpft. Beim Korrigieren prüft die App erneut, ohne den Fokus zu verschieben. Andere Formularmeldungen stehen als Status beim Formular.
 
 Der Heiztarif gilt für die gesamte Wohnung. Ändert oder entfernt jemand den Tarif in einem zweiten Fenster, übernimmt ein unverändertes Formular beim nächsten Statusabruf die neuen Preise oder leert beide Felder. Ein lokaler Entwurf bleibt erhalten. Weicht er vom neuen Stand ab, nennt die Meldung am Formular die Änderung oder Entfernung und ergänzt „Dein Entwurf bleibt erhalten.“
 
-**Abruf und Ausgabe.** Der globale Status nennt laufende Abrufe und Störungen, bei Verbindungsabbruch mit „Erneut versuchen“, bei gesperrter Anmeldung mit „Zugang prüfen“. Bei Abruffehler oder gesperrter Anmeldung trägt ein vorhandener Zeitstempel die Bezeichnung „Letzter erfolgreicher Abruf“. Unterstützt der Browser die eingestellte Zeitzone nicht, zeigt die App Zeitstempel im Bericht und im Fehlerprotokoll in UTC mit dem Zusatz „ · UTC“ an. Der gespeicherte Zeitplan bleibt unverändert. „Fehlerprotokoll öffnen“ führt aus dem Bericht zur aufgeklappten Fehlerliste und setzt den Fokus auf deren Überschrift. Bei „MQTT offline“ führt „Gerät & Sensoren prüfen“ zur Ausgabe.
+**Abruf und Sensoren.** Der globale Status nennt laufende Abrufe und Störungen, bei Verbindungsabbruch mit „Erneut versuchen“, bei gesperrter Anmeldung mit „Zugang prüfen“. Bei Abruffehler oder gesperrter Anmeldung trägt ein vorhandener Zeitstempel die Bezeichnung „Letzter erfolgreicher Abruf“. Unterstützt der Browser die eingestellte Zeitzone nicht, zeigt die App Zeitstempel im Bericht und im Fehlerprotokoll in UTC mit dem Zusatz „ · UTC“ an. Der gespeicherte Zeitplan bleibt unverändert. „Fehlerprotokoll öffnen“ führt aus dem Bericht zur aufgeklappten Fehlerliste und setzt den Fokus auf deren Überschrift. Der Synchronisierungsabschnitt nennt neue oder korrigierte Monate, offene Lücken und den Grund des nächsten Termins. „Sensoren einrichten“ führt zur Geräteverbindung. Erst nach einem bestätigten Lesezugriff erscheint „Sensoren verwalten“.
 
 **Monatsvergleich.** [chart.js](../brunata_connect/app/static/chart.js) zeichnet zwölf Monate auf einer linearen kWh-Skala ab null mit vier gleichen Intervallen. Rechts vom gewählten Jahr steht die schmalere Vorjahressäule, sofern Vorjahresdaten existieren. Prognosen tragen eine Schraffur von −45° mit 2px Strich und 3px Zwischenraum. Auch eine Vorjahresprognose behält die Farbe ihrer Reihe.
 

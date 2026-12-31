@@ -1,7 +1,7 @@
 name: BRUNATA Connect
 url: https://github.com/aliko100/brunata-connect
 slug: brunata_connect
-version: "0.2.1"
+version: "0.3.0"
 description: Monatliche Heizverbräuche aus dem BRUNATA-Portal Köln/Hürth mit lokaler Historie und optionalen Sensoren
 arch:
   - aarch64
@@ -14,7 +14,7 @@ ingress_port: 8099
 panel_icon: mdi:radiator
 panel_title: BRUNATA
 watchdog: "http://[HOST]:8099/health"
-services:
-  - mqtt:want
+discovery:
+  - brunata_connect
 options: {}
 schema: {}

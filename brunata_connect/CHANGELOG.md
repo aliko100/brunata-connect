@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.3.0 – Einrichtung und Sensoren
+
+- **Die MQTT-Unterstützung entfällt vollständig.** Vorhandene MQTT-Entitäten erhalten keine weiteren Messwerte. Die App löscht keine fremden Geräte oder gespeicherten Nachrichten. Prüfe die verwendeten Entitäten in Automationen und Dashboards.
+- App und Geräteintegration auf 0.3.0 aktualisieren. Der Supervisor vermittelt die Verbindung. In Home Assistant wählst du nur die Sensoren aus. Monats- und Jahresverbrauch sind vorausgewählt. [Anleitung](DOCS.md)
+- Nach der ersten Anmeldung importiert der Assistent die verfügbaren Jahre. Nach einer Unterbrechung lässt sich der Import wiederholen. Bereits vorhandene Verbrauchsdaten bleiben beim Update erhalten.
+- Automatische und manuelle Abrufe berücksichtigen zusätzlich verfügbare ältere Jahre mit fehlenden Messwerten. Die Übersicht trennt neue, korrigierte und unveränderte Messwerte von einem fehlgeschlagenen Abruf und erklärt den nächsten Termin.
+- Ein gleichzeitig eintreffender zweiter Anmeldeversuch kann die Zugangsdaten eines laufenden Imports nicht mehr überschreiben.
+
 ## 0.2.1 – Testversion
 
 - Die Verbrauchsübersicht zeigt den letzten gemessenen Monat, die Summe seit Januar, den Vergleich zum selben Vorjahreszeitraum und den Zeitpunkt des letzten erfolgreichen Abrufs. Fehlende Monate und Abruffehler bleiben sichtbar.

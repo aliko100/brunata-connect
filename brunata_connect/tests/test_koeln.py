@@ -16,6 +16,13 @@ OPTIONS = """
 """
 
 
+EXTRA_YEARS = OPTIONS.replace(
+    "</select>",
+    '<option value="01.01.2023">01.01.2023 - 31.12.2023</option></select>',
+    1,
+)
+
+
 def fragment(year):
     return """<script type="text/plain" data-chart-id="demo">
     {title:{text:'Monatsvergleich Heizung'},subtitle:{text:'01.01.YEAR - 31.12.YEAR'},
@@ -49,6 +56,104 @@ class Monthly(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(call.kwargs["params"]["relative"], "false")
             self.assertEqual(call.kwargs["params"]["witterungsbereinigt"], "false")
             self.assertEqual(call.kwargs["max_redirects"], 0)
+
+    async def test_http_fetches_available_gap_years_and_two_latest_only(self):
+        requests = []
+
+        async def respond(url, *, params, **kwargs):
+            result = AsyncMock()
+            result.status = 200
+            if "startHp" in params:
+                year = int(params["startHp"][-4:])
+                requests.append(year)
+                result.text.return_value = fragment(year)
+            else:
+                result.text.return_value = EXTRA_YEARS
+            return result
+
+        request = AsyncMock()
+        request.get.side_effect = respond
+        rows = await portal.http_months(request, False, years={2021, 2023, 2025})
+        self.assertCountEqual(requests, [2023, 2025, 2026])
+        self.assertEqual(rows["2023-01", False], 0)
+        self.assertNotIn(("2024-01", False), rows)
+
+    async def test_browser_fetches_available_gap_years_and_two_latest_only(self):
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+            page = await browser.new_page()
+            options = EXTRA_YEARS.replace(" selected", "").replace(
+                "</select>",
+                '<option selected value="01.01.2022">01.01.2022 - 31.12.2022</option></select>',
+                1,
+            )
+            await page.set_content(options + """
+                <div id="chart">Verbrauch in kWh</div>
+                <script>
+                const select = document.querySelector('#StartHp');
+                const draw = () => {
+                    const year = select.value.slice(-4);
+                    window.Highcharts = {charts: [{
+                        renderTo: document.querySelector('#chart'),
+                        subtitle: {textStr: '01.01.' + year + ' - 31.12.' + year},
+                        series: [{visible:true, options:{}, name:'Heizung ' + year,
+                                  points:[{category:'Jan', y:0, options:{}}]}]
+                    }]};
+                };
+                select.onchange = draw;
+                draw();
+                </script>""")
+            rows = await portal.read_chart(page.main_frame, False, years={2021, 2023, 2025})
+            self.assertEqual(rows, {
+                ("2023-01", False): 0, ("2025-01", False): 0, ("2026-01", False): 0,
+            })
+            await browser.close()
+
+    async def test_svg_months_keep_forecasts_when_highcharts_dates_are_shifted(self):
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+            page = await browser.new_page()
+            await page.set_content("""
+                <div id="chart"><svg class="highcharts-root">
+                <text class="highcharts-title">Monatsvergleich Heizung</text>
+                <text class="highcharts-subtitle">01.01.2026 - 31.12.2026</text>
+                <text class="highcharts-axis-title">Verbrauch in kWh</text>
+                <g class="highcharts-legend-item highcharts-series-0">
+                  <text>Ausgewählter Abrechnungszeitraum</text>
+                </g>
+                <g class="highcharts-xaxis-labels"><text>Jan</text><text>Feb</text><text>Mrz</text></g>
+                <g class="highcharts-data-labels highcharts-series-0">
+                  <text>71</text><text>0</text><text>3 *</text>
+                </g></svg></div>
+                <script>
+                window.Highcharts = {charts: [{
+                  renderTo: document.querySelector('#chart'),
+                  subtitle: {textStr: '01.01.2026 - 31.12.2026'},
+                  series: [{visible:true, options:{}, name:'Ausgewählter Abrechnungszeitraum',
+                            points:[
+                              {x:Date.UTC(2025,11,30), y:71, options:{isHochrechnung:true}},
+                              {x:Date.UTC(2026,0,30), y:0, options:{}},
+                              {x:Date.UTC(2026,1,27), y:3, options:{}}
+                            ]}]
+                }]};
+                </script>""")
+            rows = await portal.selected_rows(page.main_frame, 2026, True)
+            self.assertEqual(rows, {
+                ("2026-01", True): 71, ("2026-02", False): 0, ("2026-03", True): 3,
+            })
+            await page.evaluate("""() => {
+                const point = Highcharts.charts[0].series[0].points[0];
+                delete point.options;
+                point.isHochrechnung = true;
+            }""")
+            self.assertEqual(await portal.selected_rows(page.main_frame, 2026, True), rows)
+            await page.evaluate("Highcharts.charts[0].series[0].points.reverse()")
+            with self.assertRaises(portal.FormatError):
+                await portal.selected_rows(page.main_frame, 2026, True)
+            await page.evaluate("Highcharts.charts[0].series[0].points.pop()")
+            with self.assertRaises(portal.FormatError):
+                await portal.selected_rows(page.main_frame, 2026, True)
+            await browser.close()
 
     def test_strict_period(self):
         self.assertIsNone(portal.period("01.07.2024 - 30.06.2025"))

@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Menschen mit einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth prüfen in Home Assistant ihren Heizverbrauch. Beim Einrichten verwalten sie Portalzugang, Zeitplan, Tarif und die optionale Übertragung an ihre Sensoren.
+Menschen mit einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth prüfen in Home Assistant ihren Heizverbrauch. Beim ersten Start geben sie den Portalzugang ein. Nach dem Import wählen sie die gewünschten Sensoren in Home Assistant aus. Zeitplan und Tarif bleiben in den Einstellungen.
 
 ## Product Purpose
 
@@ -16,7 +16,7 @@ Die App zeigt, wie viel Heizenergie zuletzt und seit Januar verbraucht wurde, wi
 
 ## Positioning
 
-Eine unabhängige Home-Assistant-App liest Monatswerte aus dem Portal und speichert sie lokal. Optional stellt sie Sensorwerte per Geräteintegration oder MQTT bereit.
+Eine unabhängige Home-Assistant-App liest Monatswerte aus dem Portal und speichert sie lokal. Die Geräteintegration bezieht Messwerte über eine vom Supervisor vermittelte lokale Verbindung. Die Auswahl der Sensoren erfolgt an einer einzigen Stelle in Home Assistant.
 
 ## Operating Context
 
@@ -42,7 +42,7 @@ Die App, das lokale Datenmodell in `brunata_connect/app/model.py`, der Ingress-S
 1. Verbrauch, Zeitraum und Datenqualität sind gemeinsam verständlich.
 2. Schätzungen müssen als solche erkennbar sein. Fehlende Werte bleiben offen.
 3. Der nächste sinnvolle Schritt ist auch nach einem fehlgeschlagenen Abruf erreichbar.
-4. Eine lokal nutzbare Übersicht bleibt unabhängig von der Ausgabe an Sensoren.
+4. Die Übersicht bleibt bei fehlender oder gestörter Geräteverbindung verfügbar.
 
 ## Accessibility & Inclusion
 

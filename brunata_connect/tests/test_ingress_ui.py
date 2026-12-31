@@ -7,7 +7,7 @@ from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, TestServer
 from playwright.async_api import async_playwright, expect
 
-from app.model import Store
+from app.model import DEFAULT, Store
 from app.server import create
 
 PREFIX = "/api/hassio_ingress/test-session/"
@@ -27,16 +27,14 @@ class IngressFrame(AioHTTPTestCase):
             "2025-03-16T08:00:00+01:00",
             "history",
         )
-        self.store.put(output="device", tariff={"price_ct": "12.5", "base_eur": "4.25"})
+        self.store.put(tariff={"price_ct": "12.5", "base_eur": "4.25"})
         status = await (await self.client.get(PREFIX + "api")).json()
         self.assertEqual(status["cost_ytd_eur"], "24.13")
         route = PREFIX + "device/v1"
         self.assertEqual((await self.client.get(route)).status, 401)
         csrf = {"X-CSRF": status["csrf"]}
-        pair = await self.client.post(
-            PREFIX + "api", headers=csrf, json={"action": "pair"}
-        )
-        code = (await pair.json())["pairing_code"]
+        code = "x" * 32
+        self.store.put(device_token=code)
         headers = {"Authorization": "Bearer " + code}
         sensor = await (await self.client.get(route, headers=headers)).json()
         self.assertEqual(
@@ -59,11 +57,13 @@ class IngressFrame(AioHTTPTestCase):
         self.assertTrue(connected["device_connected"])
         self.assertNotIn("pairing_code", connected)
         await self.client.post(
-            PREFIX + "api", headers=csrf, json={"action": "output", "output": "local"}
+            PREFIX + "api", headers=csrf, json={"action": "reset"}
         )
         self.assertEqual((await self.client.get(route, headers=headers)).status, 401)
 
     async def test_isolated_host_storage_refusal_and_relative_paths(self):
+        # A returning user with saved settings can edit the tariff without logging in.
+        self.store.put(settings=dict(DEFAULT, enabled=False))
         url = str(self.client.make_url(PREFIX))
 
         # A second real loopback port isolates the embedding document without

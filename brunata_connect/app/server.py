@@ -9,8 +9,8 @@ from zoneinfo import ZoneInfo
 from aiohttp import web
 
 from . import portal
-from .broker import Broker
 from .diagnostics import log, run_id
+from .discovery import Discovery
 from .model import DEFAULT, Store, previous, schedule, settings
 from .tariff import costs, parse_tariff
 
@@ -24,10 +24,7 @@ def now():
 class Connect:
     def __init__(self, path):
         self.db = Store(path)
-        # Existing publishers keep their two discovery entities. New installs are local.
-        if self.db.get("output") is None:
-            self.db.put(output="mqtt" if self.db.get("sync_date") else "local")
-        self.broker = Broker()
+        self.discovery = Discovery(self.db)
         self.last_device_read = 0
         self.token = secrets.token_urlsafe(32)
         self.busy = False
@@ -38,23 +35,25 @@ class Connect:
         )
         self.job = None
 
-    @property
-    def output(self):
-        return self.db.get("output", "local")
+    def device_state(self):
+        if self.last_device_read and time.monotonic() - self.last_device_read < 180:
+            return "connected"
+        return self.discovery.state
 
-    async def device_data(self,r):
+    async def device_data(self, r):
         # Only this read-only route is reachable outside Ingress, on the internal
         # Supervisor network. The pairing secret is independent of the portal login.
-        digest=self.db.get("device_digest")
-        auth=r.headers.get("Authorization","")
-        if (self.output!="device" or not digest or not auth.startswith("Bearer ")
-                or not secrets.compare_digest(digest,hashlib.sha256(auth[7:].encode()).hexdigest())):
+        key = self.db.get("device_token")
+        auth = r.headers.get("Authorization", "")
+        if not key or not secrets.compare_digest(auth.encode(), ("Bearer " + key).encode()):
             raise web.HTTPUnauthorized
-        self.last_device_read=time.monotonic()
-        payload=self.payload() or {}
-        keys=("year_to_date","year","last_month","last_month_period","through",
-              "forecast_year","prior_year_same_period","change_percent","sync_at")
-        return web.json_response({k:payload.get(k) for k in keys})
+        self.last_device_read = time.monotonic()
+        payload = self.payload() or {}
+        keys = (
+            "year_to_date", "year", "last_month", "last_month_period", "through",
+            "forecast_year", "prior_year_same_period", "change_percent", "sync_at",
+        )
+        return web.json_response({k: payload.get(k) for k in keys})
 
     def log(self, msg):
         entries = self.db.errors()
@@ -69,6 +68,18 @@ class Connect:
 
     def payload(self):
         return self.db.payload(self.today())
+
+    def setup_stage(self, login, can_reset):
+        if not login and not can_reset:
+            return "login"
+        if not self.db.get("setup_pending"):
+            return "done"
+        if self.db.get("sync_date"):
+            # A later login failure belongs in settings, even if step 2 was left open.
+            return "done" if self.db.get("blocked") else "sensors"
+        if not login or self.db.get("blocked"):
+            return "login"
+        return "import"
 
     def status(self):
         db = self.db
@@ -89,24 +100,29 @@ class Connect:
         login = db.get("login")
         errors = db.errors()
         can_reset = not login and bool(
-            repair or errors or tariff or self.output != "local" or db.get("device_digest")
+            repair or errors or tariff or db.get("device_token")
             or db.get("settings") or db.get("identity") or sync_error
             or db.conn.execute("SELECT 1 FROM readings LIMIT 1").fetchone()
         )
+        device_state = self.device_state()
+        next_reason = None
+        if due:
+            next_reason = "retry" if db.get("retry") else due[1].rsplit("-", 1)[-1]
         return {
             "csrf": self.token,
             "email": (login or {}).get("email", ""),
             "can_reset": can_reset,
-            "output": self.output,
-            "paired":bool(db.get("device_digest")),
-            "device_connected": bool(self.last_device_read and time.monotonic()-self.last_device_read<180),
-            "mqtt": self.broker.online,
-            "published": bool(self.broker.sent and self.broker.sent == data),
+            "setup": self.setup_stage(login, can_reset),
+            "device_state": device_state,
+            "device_connected": device_state == "connected",
             "busy": self.busy,
             "message": self.message,
             "blocked": db.get("blocked", False),
             "settings": db.get("settings", DEFAULT),
             "next": due[0].isoformat() if due else None,
+            "next_reason": next_reason,
+            "missing_months": db.missing_months(today),
+            "sync_result": db.get("sync_result"),
             "errors": errors,
             "last": db.get("sync_date"),
             "data": data,
@@ -122,10 +138,13 @@ class Connect:
     def start(self, mode, login, key=None, count=0):
         if self.busy:
             raise web.HTTPConflict
+        if mode != "test" and self.db.get("setup_pending") and not self.db.get("sync_date"):
+            # A scheduled retry of the first import must also fetch older years.
+            mode = "history"
         if self.db.needs_repair and mode != "test":
             mode = "history"
             self.db.put(repair_started=True)
-            log.info("Monatskorrektur: vollständiger Neuimport vor Veröffentlichung.")
+            log.info("Monatskorrektur: vollständiger Neuimport.")
         self.message = "Portal wird gelesen …"
         if mode != "test":
             changes = {"last_attempt": now().timestamp(), "retry": None}
@@ -152,8 +171,14 @@ class Connect:
         started = time.monotonic()
         log.info("Abruf gestartet. Modus=%s Versuch=%d", mode, count + 1)
         try:
+            years = set()
+            if mode in ("manual", "auto"):
+                years = {int(m[:4]) for m in self.db.missing_months(self.today())}
             async with asyncio.timeout(300):
-                rows = await portal.fetch(login, mode)
+                if years:
+                    rows = await portal.fetch(login, mode, years=years)
+                else:
+                    rows = await portal.fetch(login, mode)
             source = getattr(rows, "source", "Portal")
             log.info(
                 "Lesen erfolgreich. Quelle=%s Ist-Monate=%d Prognosen=%d",
@@ -163,18 +188,19 @@ class Connect:
             )
             if mode == "test":
                 log.info(
-                    "Verbindungstest abgeschlossen, keine Speicherung oder Veröffentlichung."
+                    "Verbindungstest abgeschlossen, keine Speicherung."
                 )
                 self.message = f"Anmeldung erfolgreich. Datenzugriff über {source}."
                 return
             target = previous(self.today())
-            if not any(not f and m <= target for m, f in rows):
+            if not any(not f and m <= target and value is not None
+                       for (m, f), value in rows.items()):
                 raise portal.FormatError("actual")
             data = {(m, f): v for (m, f), v in rows.items() if f or m <= target}
             repair = self.db.needs_repair
             if repair and not self.db.covers_history(data):
                 raise portal.FormatError("repair")
-            self.db.save(
+            result = self.db.save(
                 data,
                 now()
                 .astimezone(ZoneInfo(self.db.get("settings", DEFAULT)["zone"]))
@@ -182,14 +208,15 @@ class Connect:
                 mode,
             )
             log.info(
-                "SQLite aktualisiert. Vormonat vorhanden=%s. Ausgabe=%s.",
-                target in self.db.months(False), self.output,
+                "SQLite aktualisiert. Vormonat vorhanden=%s. Neu=%d. Korrigiert=%d.",
+                target in self.db.months(False), len(result["new"]), len(result["corrected"]),
             )
             if repair:
                 log.info("Monatskorrektur abgeschlossen. Altbestand separat gesichert.")
             self.db.put(sync_error=None)
-            self.broker.wake.set()
             self.message = f"Import über {source} abgeschlossen."
+            if not (result["new"] or result["corrected"]):
+                self.message = "Abruf erfolgreich. Keine neuen Messwerte."
             if target not in self.db.months(False):
                 self.message += " Der Vormonat fehlt noch."
         except portal.AuthError:
@@ -253,6 +280,23 @@ class Connect:
                     )
             await asyncio.sleep(15)
 
+    async def reset(self):
+        self.busy = True
+        try:
+            message_id = self.db.get("discovery_uuid")
+            await self.discovery.stop()
+            with self.db.conn:
+                self.db.conn.execute("DELETE FROM readings")
+                self.db.conn.execute("DROP TABLE IF EXISTS readings_before_013")
+                self.db.conn.execute("DELETE FROM meta")
+                self.db.conn.execute("DELETE FROM errors")
+                self.db.put(calendar_version=1)
+            self.last_device_read = 0
+            await self.discovery.withdraw(message_id)
+            self.message = "Lokale Daten zurückgesetzt."
+        finally:
+            self.busy = False
+
     async def api(self, r):
         if r.method == "GET":
             return web.json_response(self.status())
@@ -260,29 +304,24 @@ class Connect:
             r.headers.get("X-CSRF", "").encode(), self.token.encode()
         ):
             raise web.HTTPForbidden
-        if self.busy:
-            raise web.HTTPConflict(text="Ein Abruf läuft bereits.")
         try:
             body = await r.json()
+            # A second request or the timer can start while the body is arriving.
+            if self.busy:
+                raise web.HTTPConflict(text="Ein Abruf läuft bereits.")
             action = body["action"]
             login = self.db.get("login")
-            if action=="output":
-                output=body["output"]
-                if output not in ("local","device","mqtt"):
+            if action == "discover":
+                if not self.db.get("sync_date"):
                     raise ValueError
-                if output != self.output:
-                    self.db.put(output=output,device_digest=None)
-                    self.last_device_read=0
-                    await self.broker.output_changed()
-                    self.message="Ausgabe gespeichert."
-                    log.info("Ausgabe geändert. Modus=%s",output)
-            elif action=="pair" and self.output=="device":
-                key=secrets.token_urlsafe(24)
-                self.db.put(device_digest=hashlib.sha256(key.encode()).hexdigest())
-                self.last_device_read=0
-                log.info("Verbindungscode für das Gerät erstellt.")
-                return web.json_response({**self.status(),"pairing_code":key})
-            elif action in ("save", "test"):
+                self.discovery.start()
+            elif action == "finish_setup":
+                if not self.db.get("sync_date"):
+                    raise ValueError
+                self.db.put(setup_pending=False)
+            elif action in ("setup", "save", "test"):
+                if action == "setup" and self.db.get("sync_date"):
+                    raise web.HTTPConflict(text="Der erste Import ist bereits abgeschlossen.")
                 email = body["email"].strip()
                 pw = body["password"]
                 if not pw and login and email == login["email"]:
@@ -297,31 +336,26 @@ class Connect:
                         text="Anderes Konto erkannt. Erst lokale Messdaten zurücksetzen."
                     )
                 login = {"email": email, "password": pw}
-                if action == "save":
+                if action in ("setup", "save"):
                     self.db.put(
                         login=login,
                         identity=identity,
                         since=now().timestamp(),
                         blocked=False,
                         retry=None,
+                        setup_pending=action == "setup",
                     )
-                    self.message = "Zugangsdaten gespeichert. Für den ersten Abruf „Verlauf importieren“ wählen."
+                    if action == "setup":
+                        self.start("history", login)
+                    else:
+                        self.message = "Zugangsdaten gespeichert."
                 else:
                     self.start("test", login)
             elif action == "delete":
-                self.db.put(login=None, retry=None, blocked=False)
+                self.db.put(login=None, retry=None, blocked=False, setup_pending=False)
                 self.message = "Zugangsdaten gelöscht. Verlauf bleibt erhalten."
             elif action == "reset" and not login:
-                with self.db.conn:
-                    self.db.conn.execute("DELETE FROM readings")
-                    self.db.conn.execute("DROP TABLE IF EXISTS readings_before_013")
-                    self.db.conn.execute("DELETE FROM meta")
-                    self.db.conn.execute("DELETE FROM errors")
-                    # Fresh imports must never be treated as pre-migration readings.
-                    self.db.put(calendar_version=1, output="local")
-                self.last_device_read=0
-                await self.broker.output_changed()
-                self.message = "Lokale Daten zurückgesetzt."
+                await self.reset()
             elif action == "tariff":
                 try:
                     tariff = parse_tariff(body["tariff"])
@@ -348,7 +382,7 @@ class Connect:
             raise web.HTTPBadRequest(
                 text="Eingaben, Zeitzone und Zugangsdaten prüfen."
             ) from None
-        if action in ("save", "delete", "reset", "schedule"):
+        if action in ("setup", "save", "delete", "reset", "schedule"):
             log.info("Einstellung geändert. Aktion=%s", action)
         return web.json_response(self.status())
 
@@ -358,7 +392,7 @@ def create(path, ingress="172.30.32.2", background=True):
 
     @web.middleware
     async def guard(r, handler):
-        if r.remote != ingress and r.path!="/device/v1":
+        if r.remote != ingress and r.path != "/device/v1":
             raise web.HTTPForbidden
         response = await handler(r)
         response.headers.update(
@@ -379,15 +413,11 @@ def create(path, ingress="172.30.32.2", background=True):
         return web.Response(text="ok")
 
     async def lifecycle(app):
-        tasks = (
-            [
-                asyncio.create_task(f())
-                for f in (service.timer, lambda: service.broker.run(service))
-            ]
-            if background
-            else []
-        )
+        tasks = [asyncio.create_task(service.timer())] if background else []
+        if background and service.db.get("device_token"):
+            service.discovery.start()
         yield
+        await service.discovery.stop()
         for task in tasks + ([service.job] if service.job else []):
             task.cancel()
         await asyncio.gather(
@@ -400,7 +430,7 @@ def create(path, ingress="172.30.32.2", background=True):
     app.cleanup_ctx.append(lifecycle)
     app.add_routes(
         [
-            web.get("/device/v1",service.device_data,allow_head=False),
+            web.get("/device/v1", service.device_data, allow_head=False),
             web.get("/", static),
             web.get(r"/{asset:app\.js|style\.css|chart\.js|chart\.css}", static),
             web.get("/api", service.api),

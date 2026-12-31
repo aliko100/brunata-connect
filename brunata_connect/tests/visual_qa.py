@@ -1,4 +1,4 @@
-"""Capture the real Ingress UI locally. No portal, account, broker or HA needed."""
+"""Capture the real Ingress UI locally. No portal, account or HA needed."""
 
 import argparse
 import asyncio
@@ -8,7 +8,7 @@ import math
 import os
 import struct
 import sys
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -38,16 +38,20 @@ PRIOR = [795.5, 618.2, 424.9, 190.5, 84.8, 13.3, 0, 0, 44.9, 224.1, 497.5, 676.2
 
 def fixture(case, clock):
     service = Connect(":memory:")
-    if case == "setup":
+    if case in {"setup", "text-setup"}:
         return service
     db = service.db
     if case == "partial":
-        db.put(output="device", settings=dict(DEFAULT, enabled=False))
+        db.put(device_token="fixture", settings=dict(DEFAULT, enabled=False))
         return service
     db.put(
         login={"email": "demo@example.org", "password": "fixture-only"},
         since=clock.timestamp(),
     )
+    if case in {"import", "interrupted", "login-error"}:
+        db.put(setup_pending=True, blocked=case == "login-error")
+        service.busy = case == "import"
+        return service
     if case == "empty":
         return service
     rows = {(f"2025-{m:02}", False): v for m, v in enumerate(PRIOR, 1)}
@@ -73,8 +77,10 @@ def fixture(case, clock):
         db.put(tariff={"price_ct": "12.7", "base_eur": "6.90"})
     if case == "long-tariff":
         db.put(tariff={"price_ct": "999999.9999", "base_eur": "999999.99"})
-    if case in {"settings", "device"}:
-        db.put(output="device")
+    if "sensors" in case:
+        db.put(setup_pending=True)
+    if case == "changes":
+        db.save({("2026-03", False): 357, ("2026-11", False): 0}, clock.isoformat(), "manual")
     if case == "auth":
         service.message = "Anmeldung fehlgeschlagen. Zugangsdaten im Portal prüfen."
         db.put(blocked=True, sync_error=service.message)
@@ -83,8 +89,6 @@ def fixture(case, clock):
         db.put(sync_error=service.message)
     if case == "busy":
         service.message, service.busy = "Portal wird gelesen …", True
-    if case == "mqtt":
-        db.put(output="mqtt")
     if case == "zone":
         # Valid in the server tzdata, missing from some browser Intl builds.
         db.put(settings=dict(DEFAULT, zone="Factory"))
@@ -101,10 +105,13 @@ async def local_app(case):
     clock = NOW.replace(month=1) if case == "full" else NOW
     service = fixture(case, clock)
     with (
+        ExitStack() as overrides,
         patch("app.server.now", return_value=clock),
         patch("app.server.Connect", return_value=service),
         patch("app.portal.fetch", side_effect=RuntimeError("Offline test")),
     ):
+        if case.startswith("sensors-"):
+            overrides.enter_context(patch.object(Connect, "device_state", return_value=case.split("-")[1]))
         async with TestServer(create(":memory:", "127.0.0.1", False)) as server:
             yield str(server.make_url("/")), service.db
 
@@ -116,7 +123,7 @@ MEASURE = r"""() => {
   const canvas = document.createElement('canvas').getContext('2d');
   const visible = e => e.getBoundingClientRect().width > 1 &&
     e.getBoundingClientRect().height > 1 && e.checkVisibility({visibilityProperty:true});
-  for (const e of document.querySelectorAll('button, input, select, summary, label, h1, h2, h3, dt, dd, th, td, p')) {
+  for (const e of document.querySelectorAll('button, a, input, select, summary, label, h1, h2, h3, dt, dd, th, td, p')) {
     if (!visible(e) || e.type === 'checkbox') continue;
     const r = e.getBoundingClientRect(), key = e.id || e.textContent.trim().slice(0, 26);
     if (r.x < -1 || r.right > innerWidth + 1 ||
@@ -129,7 +136,7 @@ MEASURE = r"""() => {
       if (canvas.measureText(e.selectedOptions[0].text).width > space + 2) clipped.push(key);
     }
     const min = e.closest('#bars') ? 24 : 44;
-    if (e.matches('button,select,summary,input') && (r.height < min - .5 || r.width < min - .5))
+    if (e.matches('button,a,select,summary,input') && (r.height < min - .5 || r.width < min - .5))
       small.push([key, Math.round(r.width), Math.round(r.height)]);
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -236,11 +243,26 @@ async def capture(page, case, name, args, zoom=100):
         elif case == "loading":
             await expect(page.locator("#message")).to_contain_text("geladen")
             await expect(page.locator("#settingsNav")).to_be_disabled()
-        elif case in {"setup", "partial"}:
+        elif "sensors" in case:
+            await expect(page.locator("#finishSetup")).to_be_visible()
+            if case in {"sensors-ready", "sensors-ready-help", "sensors-connected"}:
+                await expect(page.locator("#integrations")).to_be_visible()
+                if case == "sensors-ready-help":
+                    await page.locator("#deviceHelp summary").click()
+                    await expect(page.locator("#installLinks a").first).to_be_visible()
+            elif case != "sensors-connecting":
+                await expect(page.locator("#discover")).to_be_visible()
+        elif case in {"import", "interrupted"}:
+            await expect(page.locator("#importStatus")).to_be_visible()
+            await expect(page.locator("#retryImport")).to_be_visible(visible=case == "interrupted")
+        elif case in {"setup", "partial", "login-error", "text-setup"}:
+            if case == "text-setup":
+                await page.keyboard.press("Tab")
+                await expect(page.locator("#email")).to_be_focused()
             await expect(page.locator("#email")).to_be_in_viewport()
             if case == "partial":
                 await expect(page.locator("#reset")).to_be_visible()
-                await expect(page.locator("#output")).to_have_value("device")
+                await expect(page.locator("#discover")).to_be_hidden()
                 await expect(page.locator("#enabled")).not_to_be_checked()
             else:
                 await expect(page.locator("#reset")).to_be_hidden()
@@ -459,8 +481,20 @@ async def run(args):
             ("dashboard", w, mode) for w in SIZES for mode in ("light", "dark")
         ]
         scenarios += [
-            ("setup", 320, "light"),
-            ("setup", 1440, "dark"),
+            (case, w, mode) for case in ("setup", "sensors")
+            for w in SIZES for mode in ("light", "dark")
+        ]
+        scenarios += [
+            ("import", 390, "light"),
+            ("interrupted", 320, "dark"),
+            ("login-error", 360, "light"),
+            ("sensors-connecting", 390, "light"),
+            ("sensors-ready", 320, "dark"),
+            ("sensors-ready", 1024, "light"),
+            ("sensors-ready-help", 320, "light"),
+            ("sensors-error", 360, "light"),
+            ("sensors-connected", 430, "dark"),
+            ("changes", 390, "light"),
             ("partial", 320, "dark"),
             ("partial", 1024, "light"),
             ("empty", 390, "light"),
@@ -500,7 +534,6 @@ async def run(args):
             ("focus", 390, "light"),
             ("focus", 1440, "dark"),
             ("no-tariff", 768, "light"),
-            ("mqtt", 430, "light"),
             ("tooltip", 320, "light"),
             ("tooltip", 1440, "dark"),
             ("table", 360, "dark"),
@@ -512,6 +545,8 @@ async def run(args):
                 ("text-enlarged", 390, "dark"),
                 ("text-enlarged", 430, "light"),
                 ("text-settings", 320, "dark"),
+                ("text-setup", 320, "light"),
+                ("text-sensors", 320, "dark"),
                 ("price-focus", 390, "light"),
                 ("price-focus", 1440, "dark"),
                 ("forced", 390, "light"),

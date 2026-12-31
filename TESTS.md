@@ -1,24 +1,18 @@
 # Prüfprotokoll
 
-## App 0.2.1 · Lokaler Stand vom 31. Dezember 2026
+## App und Integration 0.3.0 · 31. Dezember 2026
 
-**100 von 100 Tests bestanden.** Der Ausgangsstand enthielt 20 Tests. Die App wurde lokal mit synthetischen Konten, Tarifen und Verbräuchen geprüft. Der [Design- und Abnahmebericht](docs/qa/2026-12-31-designreview.md) enthält die Ergebnisse der unabhängigen Prüfungen. Die Prüfung unter Supervisor und mit einem echten Konto steht aus.
+**137 lokale Tests und der Starttest bestanden.** Eine frische Python-3.12-Umgebung enthält ausschließlich die in der App benötigten Pakete. Die gesamte Prüfung verwendet synthetische Zugangsdaten und Messwerte. Für den zusätzlichen Integrationstest läuft echter Home Assistant Core 2026.12.3 in einem eigenen temporären Verzeichnis. Portal und Supervisor sind simuliert. Eine Installation auf der Zielhardware ist damit noch offen.
 
 | Bereich | Geprüft |
 | --- | --- |
-| Daten und Tarif | Januar und Vorjahr, spätester Ist-Monat, fehlender Vormonat, 0 kWh, Vorrang von Ist-Werten vor Prognosen, offene Monate, Tarif mit zwei Preisbestandteilen, Dezimalformate, Cent-Rundung, Löschen, Reset mit erneutem Import und Neustart |
-| Abruf | Kalenderkorrektur, Login-Fehler, HTTP-Konflikt, Wartestatus, Wiederholung, Wiederanlauf und Ausfall der Verbindung |
-| Weboberfläche | Einrichtung, Import, Einstellungen, verzögerte Antworten, Teileinrichtung ohne gespeicherten Zugang, Entwürfe während des Speicherns, Anmeldung und Löschung, Tarifwechsel in zwei geöffneten Fenstern mit und ohne Entwurf, gleichzeitiger Eingabefehler, Zeitplan, Sensorenausgabe und Farbschema |
-| Browser | Chrome 159.0.8154.113 und Playwright-WebKit 27.2 auf macOS. 76 bzw. 62 vollständige Aufnahmen mit Layoutmessung und axe-core 4.14.1. Die acht festgelegten Breiten wurden pro Engine hell und dunkel geprüft. |
-| Darstellung | Touch, Tastatur, Maus, Wechsel des Diagrammjahrs, Monatsdetails und Tabelle. Chrome zusätzlich mit 125, 150, 200 und 400 % Seitenzoom, verdoppelter Standardschrift sowie erzwungenen Farben in beiden Modi |
-| Einbettung | Reale lokale HTTP-Server, relativer Ingress-Sitzungspfad, isolierter Eltern-Frame, verweigerter Browserspeicher, reduzierter Bewegungsumfang und Farbschemawechsel in einem zugänglichen Test-Host |
-| Ausgabe | Temporärer lokaler aMQTT-Broker, Discovery und retained Zustand. Separater Test mit verzögerter Quittung bei Wechsel der Ausgabe und Reset. Geräteabruf vor und nach Kopplung, erlaubte Messfelder und Widerruf des Codes. Keine Preise im Sensorvertrag. |
-| Portal und Start | Synthetische HTML-, SVG- und Diagrammdaten. Zusätzlicher Durchlauf mit lokalem Highcharts 10.3.3. Smoke-Test am lokalen App-Server in Chrome. |
-| Statisch | Ruff mit E9, F, I und B für App und Tests, JS-Syntax, YAML, JSON, TOML sowie Git-Diff |
-
-Die Zeitzone `Factory` war in der lokalen Zeitzonendatenbank und in Chrome verfügbar. Die verwendete WebKit-Version lehnte sie ab. Die Prüfung kontrolliert, dass letzter und nächster Abruf sowie Protokollzeiten in diesem Fall als UTC erkennbar sind. Ein weiterer Browsertest erzeugt gezielt eine unbekannte Zone, damit die Kontrolle auch bei übereinstimmenden Zeitzonendaten greift.
-
-Als zusätzlicher Durchlauf wurde jeweils in WebKit und Chrome ein gespeicherter Testzugang gelöscht, die App zurückgesetzt, ein neuer Zeitplan mit deaktivierter Automatik gespeichert, der Tarif eingerichtet und der erste Import mit einem zweiten Testkonto ausgeführt. Auch nach dem Neustart des Servers mit derselben temporären Datenbank blieben die 150 kWh und 27,25 € sichtbar. Die simulierte Portalabfrage lief pro Browser genau einmal.
+| Neuinstallation | Nur Anmeldung beim ersten Start, automatischer Erstimport, Wiedereinstieg nach Unterbrechung, falsches Passwort, erneuter Versuch, Abschluss und Neustart |
+| Parallelität | Zweiter Anmeldeversuch während eines Imports, verspätete HTTP-Anfrage, Reset während der Verbindung, Neuladen und unveränderte Eingaben |
+| Messwerte | Echte Nullen, aktive Altjahre, fehlende Monate, Korrekturen, neue Messwerte, Prognosekennzeichen bei gleichzeitig vorhandenem SVG und Highcharts, Kalenderwechsel und Rollback |
+| Verbindungsaufbau | Berechtigter App-Slug, kein Leseschlüssel im Ingress, Ablehnung unberechtigter Abrufe und Weiterleitungen, Widerruf, gleicher Schlüssel nach Wiederanmeldung beim Supervisor |
+| Home Assistant | Ein Gerät, zwei voreingestellte Sensoren, alle sieben aktivieren, auf zwei reduzieren, Zustände und Gerätezuordnung prüfen, erneute Erkennung und Neuladen ohne Duplikate |
+| Browser | Chromium und WebKit, 117 und 101 Aufnahmen mit axe-core. Zusätzlich wurde der native Sensordialog im Home-Assistant-Frontend bei acht Breiten in beiden Farbschemata geprüft. [Visuelle Abnahme](docs/qa/2026-12-31-sensoren.md) |
+| Betrieb | Reale lokale HTTP-Server, relativer Ingress-Sitzungspfad, isolierte Einbettung, gesperrter Browserspeicher, Sichtbarkeit des erneuten Versuchs, Zeitzonen und begrenzte Wiederholungen |
 
 ### Lokal wiederholen
 
@@ -45,6 +39,18 @@ with sync_playwright() as p:
 python - < tests/smoke.py
 ```
 
+### Sensoren in Home Assistant Core
+
+Dieser gesonderte Test läuft in einer zweiten virtuellen Umgebung mit Python 3.14.2 oder neuer aus der 3.14-Reihe. Er verwendet die originale Geräte- und Entitätsverwaltung sowie die Konfigurationsdialoge von Home Assistant. Lediglich die Gegenstellen für Portal und Supervisor sowie die Zuordnung des App-Hostnamens werden durch lokale Testdaten und Loopback ersetzt. Es werden keine vorhandenen Home-Assistant-Dateien geöffnet.
+
+```sh
+python3.14 -m venv .venv/ha
+.venv/ha/bin/python -m pip install homeassistant==2026.12.3 aiohasupervisor==0.11.0 playwright==1.66.1
+PYTHONPATH=. .venv/ha/bin/python tests/ha_core.py
+```
+
+Der Test prüft die einzige Formularauswahl, die Voreinstellungen, zwei, sieben und wieder zwei Sensoren, eine echte Null, unvollständiges Vorjahr, Geräteeintrag, erneute Erkennung und Neuladen.
+
 ### Visuelle Prüfung mit eigenen Testverzeichnissen
 
 ```sh
@@ -59,9 +65,13 @@ Ohne `--axe` laufen die Layout- und Interaktionsprüfungen separat. Der Test sta
 
 Alle PNGs neben der jeweiligen `layout.json` sichten. Bei einer Korrektur neu aufnehmen. Prüfen, ob der gewählte Monat und seine Werte zusammenpassen, der Fokus sichtbar bleibt und die komplette Seite abgebildet ist. Eine automatische Prüfung erfasst nur einen Teil der Anforderungen an die Barrierefreiheit.
 
-### Grenzen vor einer Veröffentlichung
+### Grenzen der lokalen Prüfung
 
-Für diesen Stand war lokal keine Container-Laufzeit verfügbar. Die historischen Docker-Ergebnisse unten beziehen sich ausschließlich auf 0.1.0. Für die Freigabe auf der Zielhardware gelten die [offenen Betriebspunkte](#abnahme-vor-dem-dauerbetrieb). Zusätzlich die optionale Geräteintegration mit einem Testgerät, neuer Kopplung, Sensorauswahl und Wechsel der Ausgabe unter Home Assistant prüfen. Erzwungene Farben und Touch wurden im Browser emuliert. Ein Test mit physischem Mobilgerät, einem Screenreader und eigenen HA-Themes steht aus.
+Lokaler Chrome, WebKit und der Originalcode von Home Assistant Core laufen hier auf macOS. Der isolierte Core-Test ersetzt den Supervisor im echten Heimnetz nicht. Die Plattform-Container werden im GitHub-Workflow gebaut. Die [Abnahme auf dem Zielgerät](#abnahme-vor-dem-dauerbetrieb) umfasst zusätzlich Login und Datenvergleich mit dem Portal, Hardware-Neustart und Wiederherstellung. Physische Touchgeräte, Screenreader und eigene Home-Assistant-Themes bleiben manuell zu prüfen.
+
+### Frühere Stände
+
+Der [Designbericht zu 0.2.1](docs/qa/2026-12-31-designreview.md) beschreibt den vorherigen Einrichtungsweg. Die folgenden Ergebnisse zu 0.1.0 gelten nur für die damalige Version.
 
 ## Historisches Prüfprotokoll · 21. Dezember 2026
 
@@ -102,5 +112,5 @@ Der historische Browser-Test verwendete standardmäßig ein simuliertes Diagramm
 - [ ] Normalen Login mit eigenem Konto einschließlich Weiterleitungen und eventuell zusätzlicher Bestätigung testen. Niemals Zugangsdaten in Issues einfügen.
 - [ ] In der geschützten Ansicht Jahresauswahl, Frames, Schalter für kumulierte und witterungsbereinigte Werte, Zuordnung zur Wohnung, kWh und Sternchen an den tatsächlichen Portalwerten prüfen.
 - [ ] Alle sichtbaren Jahre mit dem Portal vergleichen. Den Test bei fehlendem Monat, Nullwert, Prognose und einer Korrektur wiederholen. Auf Zeitverzögerung beim Umschalten achten.
-- [ ] Supervisor-Dienst und Mosquitto mit den gesicherten Bestandsnachrichten prüfen. Identische IDs, Namen und Gerät, keine Duplikate oder Verbrauchsspitzen, unveränderte Discovery-Konfiguration und vollständiger Verlauf.
-- [ ] Kontrolltermin bei vorhandenem Vormonat sowie Verhalten nach Broker-Ausfall und Neustart unter realen Bedingungen beobachten.
+- [ ] App und passende Integration auf einer frischen Installation einrichten. Ein einziges Gerät mit den gewählten Entitäten, Einheiten, Erkennung nach Neustart und Änderung der Auswahl prüfen.
+- [ ] Kontrolltermin bei vorhandenem Vormonat sowie Verhalten bei verzögerten Portalwerten und nach einer Verbindungsunterbrechung beobachten.
