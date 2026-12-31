@@ -1,12 +1,13 @@
 # Roadmap für BRUNATA Connect
 
-**Aktueller Teststand von App und Integration ist 0.3.0.** Als Nächstes folgt 0.4.0 mit erweiterten Jahresvergleichen. Die Einträge bis einschließlich 0.2.1 beschreiben frühere Fassungen.
+**Aktueller Teststand von App und Integration ist 0.3.1.** Als Nächstes folgt 0.4.0 mit erweiterten Jahresvergleichen. Die Einträge bis einschließlich 0.3.0 beschreiben frühere Fassungen.
 
 | Version | Schwerpunkt | Woran wir die Umsetzung prüfen |
 | --- | --- | --- |
 | 0.2.0 | Gerät und wählbare Sensoren | Erste Geräteintegration mit Verbindungscode und eigener Sensorauswahl. |
 | 0.2.1 | Integration und Praxistest | Verbrauchsübersicht, Vorjahresvergleich und erste Kostenschätzung. Der Praxistest war erfolgreich. |
-| **0.3.0** | Einrichtungsassistent und intelligente Synchronisierung | Frisch anmelden, Verlauf automatisch einlesen, Sensoren nur in Home Assistant wählen. Ohne MQTT und ohne Codeeingabe. Verfügbare Lückenjahre nachladen und den nächsten Abruf erklären. |
+| 0.3.0 | Einrichtungsassistent und intelligente Synchronisierung | Frisch anmelden, Verlauf automatisch einlesen, Sensoren nur in Home Assistant wählen. Ohne MQTT und ohne Codeeingabe. Verfügbare Lückenjahre nachladen und den nächsten Abruf erklären. |
+| **0.3.1** | Geführte Installation über den Marketplace | Einmal die Integration installieren. Die App nach Zustimmung automatisch bereitstellen und nach dem Import im selben Dialog die Sensoren wählen. |
 | 0.4.0 | Dashboard und Jahresvergleiche | Vorhandene Monats- und Vorjahresansicht zu frei wählbaren Vergleichsjahren ausbauen. Gleiche Zeiträume vergleichen und fehlende Werte, echte Nullen und Prognosen getrennt zeigen. |
 | 0.5.0 | Heizkosten und Abschlagsberechnung | Die Schätzung aus Arbeitspreis und monatlichem Grundpreis um Tarifzeiträume und gezahlte Abschläge ergänzen. Erwartete Differenzen mit Zeitraum und Berechnungsgrundlage ausweisen. |
 | 0.6.0 | Benachrichtigungen und Datenexport | Auf Wunsch über neue Messwerte oder anhaltende Abruffehler informieren. Ausgewählte Zeiträume mit Einheiten und Datenstatus exportieren. |

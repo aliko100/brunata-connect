@@ -86,7 +86,7 @@ el('openErrors').onclick = () => {
   navigate(true, 'errorHeading')
 }
 function deviceTarget() {
-  if (!el('integrations').hidden) return 'integrations'
+  if (el('deviceActions').contains(el('integrations')) && !el('integrations').hidden) return 'integrations'
   if (el('discover').hidden || el('discover').disabled) return 'deviceState'
   return 'discover'
 }
@@ -138,22 +138,27 @@ function syncSummary(result) {
 
 function renderDevice(s) {
   const status = s.device_state
-  const linked = status === 'ready' || status === 'connected'
-  el('install').hidden = el('discover').hidden = !s.last || linked || status === 'connecting'
-  el('integrations').hidden = !linked
+  const setup = s.setup === 'sensors'
+  const retry = s.last && (status === 'idle' || status === 'error')
+  el('discover').hidden = !retry
+  el('finishSetup').hidden = !setup
   const help = el('deviceHelp')
-  help.hidden = status !== 'ready'
+  help.hidden = !retry && status !== 'ready'
   if (help.hidden) help.open = false
-  const links = el('installLinks')
-  const container = help.hidden ? el('install') : help
-  if (links.parentElement !== container) container.append(links)
-  el('finishSetup').hidden = s.setup !== 'sensors'
+  // Only offer a second Home Assistant tab as a fallback during setup.
+  const link = el('integrations')
+  const fallback = setup || retry
+  const anchor = el(fallback ? 'install' : 'finishSetup')
+  if (link.parentElement !== anchor.parentElement) anchor.before(link)
+  link.hidden = fallback ? help.hidden : status !== 'connected' && status !== 'ready'
   const messages = {
-    idle:s.last ? '' : 'Nach dem ersten Import kannst du die Sensoren einrichten.',
-    connecting:'Die App stellt die Verbindung zu Home Assistant her …',
-    ready:'Öffne „Geräte & Dienste“. Richte BRUNATA Connect unter „Entdeckt“ ein und wähle deine Sensoren.',
+    idle:s.last ? 'Starte die Verbindung, um deine Sensoren in Home Assistant einzurichten.' :
+      'Nach dem ersten Import kannst du die Sensoren einrichten.',
+    connecting:'Verbindung mit Home Assistant läuft …',
+    ready:setup ? 'Wähle deine Sensoren im Tab mit dem Einrichtungsdialog von Home Assistant aus.' :
+      'Öffne „Geräte & Dienste“ und wähle bei BRUNATA Connect deine Sensoren aus.',
     connected:'Home Assistant ist verbunden. Über „Konfigurieren“ bei BRUNATA Connect kannst du die Sensoren ändern.',
-    error:'Home Assistant konnte die Verbindung nicht herstellen. Prüfe, ob die Integration installiert ist, und versuche es erneut.'
+    error:'Die Verbindung zu Home Assistant ist fehlgeschlagen. Prüfe, ob die Integration installiert ist, und versuche es erneut.'
   }
   show('deviceState', status === 'idle' && s.busy ?
     'Du kannst die Verbindung nach dem Abruf starten.' : messages[status])
@@ -161,7 +166,7 @@ function renderDevice(s) {
   show('discover', status === 'error' ? 'Erneut verbinden' : 'Verbindung starten')
   el('openDevice').hidden = !s.last
   show('openDevice', status === 'connected' ? 'Sensoren verwalten' : 'Sensoren einrichten')
-  show('importResult', s.setup === 'sensors' && s.data ?
+  show('importResult', setup && s.data ?
     'Verlauf importiert. Letzter Messwert im ' + month(s.data.last_month_period) + ' · ' + energy(s.data.last_month) : '')
 }
 
@@ -185,7 +190,8 @@ function renderSetup(s, prev, action) {
   }[stage])
   el('importPanel').hidden = stage !== 'import'
   el('retryImport').hidden = el('editLogin').hidden = s.busy
-  show('importStatus', s.busy ? 'Deine Monatswerte werden geladen. Das kann einige Minuten dauern.' :
+  show('importStatus', s.busy ?
+    'Der Import kann einige Minuten dauern. Ist der Tab mit dem Home-Assistant-Dialog offen, wählst du dort deine Sensoren aus.' :
     s.sync_error || 'Der Import wurde unterbrochen. Versuche es erneut.')
   el('importStatus').classList.toggle('error', !s.busy)
   el('loginIntro').hidden = !wizard
@@ -420,7 +426,9 @@ async function request(action, fields = {}, form) {
       if (action === 'history' && state.setup === 'import') {
         el('importStatus').focus()
       }
-      poll = setTimeout(() => request(), state?.busy || state?.device_state === 'connecting' ? 1200 : 30000)
+      const waiting = state?.busy || state?.device_state === 'connecting' ||
+        (state?.setup === 'sensors' && state.device_state === 'ready')
+      poll = setTimeout(() => request(), waiting ? 1200 : 30000)
     }
   }
 }

@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.3.1 – Geführte Installation über den Marketplace
+
+- [BRUNATA Connect im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&repository=brunata-connect&category=integration) und die Integration installieren. Nach Bestätigung fügt der Supervisor bei Bedarf die App-Quelle hinzu, installiert die App und startet sie. Eine vorhandene geeignete App wird weiterverwendet.
+- Im neuen Tab anmelden und den Verlauf importieren. Die Sensorauswahl erscheint danach im ursprünglichen Dialog. Die separate Schaltfläche zum Verbinden entfällt bei der normalen Einrichtung.
+- Wenn ein Tab verloren geht, lässt sich die Einrichtung unter **Geräte & Dienste** erneut öffnen. Während einer laufenden Installation ist kein zweiter Build möglich.
+- Nach erfolgreicher Sensorauswahl zeigt die App beim ersten Lesezugriff die Verbrauchsübersicht. Die Hilfe erklärt, wie eine unterbrochene Einrichtung fortgesetzt wird.
+- Bei einem Wechsel von 0.3.0 beide Teile aktualisieren. Ein erneuter Import oder das Löschen vorhandener Geräte ist dafür nicht nötig. [Anleitung](DOCS.md#vorhandene-installationen)
+
 ## 0.3.0 – Einrichtung und Sensoren
 
 - **Die MQTT-Unterstützung entfällt vollständig.** Vorhandene MQTT-Entitäten erhalten keine weiteren Messwerte. Die App löscht keine fremden Geräte oder gespeicherten Nachrichten. Prüfe die verwendeten Entitäten in Automationen und Dashboards.

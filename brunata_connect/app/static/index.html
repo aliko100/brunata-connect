@@ -166,25 +166,22 @@
         <p id="importResult"></p>
       </div>
       <div id="devicePanel">
-        <div id="install">
-          <p>Installiere die Integration BRUNATA Connect und starte Home Assistant neu. Verbinde danach die App, um deine Sensoren auszuwählen.</p>
-          <div class="actions" id="installLinks">
-            <a target="_blank" rel="noopener noreferrer"
-              href="https://my.home-assistant.io/redirect/hacs_repository/?owner=aliko100&amp;repository=brunata-connect&amp;category=integration">Integration in HACS öffnen</a>
-            <a target="_blank" rel="noopener noreferrer"
-              href="https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md#installation-ohne-hacs">Anleitung ohne HACS</a>
-          </div>
-        </div>
         <p id="deviceState" role="status" tabindex="-1"></p>
-        <div class="actions">
+        <div class="actions" id="deviceActions">
           <button id="discover">Verbindung starten</button>
           <a id="integrations" href="/config/integrations/dashboard" target="_blank" rel="noopener noreferrer">Geräte &amp; Dienste öffnen</a>
           <button class="secondary" id="finishSetup">Zum Verbrauch</button>
         </div>
         <details id="deviceHelp" hidden>
-          <summary>BRUNATA Connect fehlt?</summary>
-          <p>Prüfe, ob die Integration installiert ist. Starte Home Assistant nach der Installation neu.</p>
-          <p>Wähle unter „Geräte &amp; Dienste“ die Option „Integration hinzufügen“ und suche nach „BRUNATA Connect“.</p>
+          <summary>Kein Tab offen oder Integration fehlt?</summary>
+          <p>Öffne „Geräte &amp; Dienste“ und richte BRUNATA Connect unter „Entdeckt“ ein. Fehlt der Eintrag, suche über „Integration hinzufügen“ nach BRUNATA Connect.</p>
+          <p id="install">Falls die Integration fehlt, installiere sie über den Marketplace oder manuell.</p>
+          <div class="actions" id="installLinks">
+            <a target="_blank" rel="noopener noreferrer"
+              href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&amp;repository=brunata-connect&amp;category=integration">Im Marketplace öffnen</a>
+            <a target="_blank" rel="noopener noreferrer"
+              href="https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md#manuelle-installation-der-integration">Manuelle Installation</a>
+          </div>
         </details>
       </div>
     </div>

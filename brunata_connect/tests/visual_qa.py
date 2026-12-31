@@ -77,7 +77,7 @@ def fixture(case, clock):
         db.put(tariff={"price_ct": "12.7", "base_eur": "6.90"})
     if case == "long-tariff":
         db.put(tariff={"price_ct": "999999.9999", "base_eur": "999999.99"})
-    if "sensors" in case:
+    if "sensors" in case and case != "sensors-connected":
         db.put(setup_pending=True)
     if case == "changes":
         db.save({("2026-03", False): 357, ("2026-11", False): 0}, clock.isoformat(), "manual")
@@ -110,8 +110,9 @@ async def local_app(case):
         patch("app.server.Connect", return_value=service),
         patch("app.portal.fetch", side_effect=RuntimeError("Offline test")),
     ):
-        if case.startswith("sensors-"):
-            overrides.enter_context(patch.object(Connect, "device_state", return_value=case.split("-")[1]))
+        if "sensors-" in case:
+            status = case.split("sensors-")[1].split("-")[0]
+            overrides.enter_context(patch.object(Connect, "device_state", return_value=status))
         async with TestServer(create(":memory:", "127.0.0.1", False)) as server:
             yield str(server.make_url("/")), service.db
 
@@ -243,20 +244,28 @@ async def capture(page, case, name, args, zoom=100):
         elif case == "loading":
             await expect(page.locator("#message")).to_contain_text("geladen")
             await expect(page.locator("#settingsNav")).to_be_disabled()
+        elif case == "sensors-connected":
+            await expect(page.locator("#month")).to_have_text("406,7 kWh")
+            await expect(page.locator("#finishSetup")).to_be_hidden()
+            await page.locator("#openDevice").click()
+            await expect(page.locator("#integrations")).to_be_focused()
         elif "sensors" in case:
             await expect(page.locator("#finishSetup")).to_be_visible()
-            if case in {"sensors-ready", "sensors-ready-help", "sensors-connected"}:
+            await expect(page.locator("#integrations")).to_be_hidden()
+            await expect(page.locator("#discover")).to_be_visible(
+                visible=case in {"sensors-idle", "sensors-error"}
+            )
+            if case.endswith("-help"):
+                await page.locator("#deviceHelp summary").click()
                 await expect(page.locator("#integrations")).to_be_visible()
-                if case == "sensors-ready-help":
-                    await page.locator("#deviceHelp summary").click()
-                    await expect(page.locator("#installLinks a").first).to_be_visible()
-            elif case != "sensors-connecting":
-                await expect(page.locator("#discover")).to_be_visible()
+                await expect(page.locator("#installLinks a").first).to_be_visible()
         elif case in {"import", "interrupted"}:
             await expect(page.locator("#importStatus")).to_be_visible()
             await expect(page.locator("#retryImport")).to_be_visible(visible=case == "interrupted")
         elif case in {"setup", "partial", "login-error", "text-setup"}:
             if case == "text-setup":
+                # The login becomes interactive only after the first API response.
+                await expect(page.locator("#email")).to_be_visible()
                 await page.keyboard.press("Tab")
                 await expect(page.locator("#email")).to_be_focused()
             await expect(page.locator("#email")).to_be_in_viewport()
@@ -481,7 +490,7 @@ async def run(args):
             ("dashboard", w, mode) for w in SIZES for mode in ("light", "dark")
         ]
         scenarios += [
-            (case, w, mode) for case in ("setup", "sensors")
+            (case, w, mode) for case in ("setup", "sensors-ready")
             for w in SIZES for mode in ("light", "dark")
         ]
         scenarios += [
@@ -489,8 +498,7 @@ async def run(args):
             ("interrupted", 320, "dark"),
             ("login-error", 360, "light"),
             ("sensors-connecting", 390, "light"),
-            ("sensors-ready", 320, "dark"),
-            ("sensors-ready", 1024, "light"),
+            ("sensors-idle", 320, "dark"),
             ("sensors-ready-help", 320, "light"),
             ("sensors-error", 360, "light"),
             ("sensors-connected", 430, "dark"),
@@ -546,7 +554,7 @@ async def run(args):
                 ("text-enlarged", 430, "light"),
                 ("text-settings", 320, "dark"),
                 ("text-setup", 320, "light"),
-                ("text-sensors", 320, "dark"),
+                ("text-sensors-ready-help", 320, "dark"),
                 ("price-focus", 390, "light"),
                 ("price-focus", 1440, "dark"),
                 ("forced", 390, "light"),

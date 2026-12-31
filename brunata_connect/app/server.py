@@ -47,13 +47,17 @@ class Connect:
         auth = r.headers.get("Authorization", "")
         if not key or not secrets.compare_digest(auth.encode(), ("Bearer " + key).encode()):
             raise web.HTTPUnauthorized
-        self.last_device_read = time.monotonic()
         payload = self.payload() or {}
         keys = (
             "year_to_date", "year", "last_month", "last_month_period", "through",
             "forecast_year", "prior_year_same_period", "change_percent", "sync_at",
         )
-        return web.json_response({k: payload.get(k) for k in keys})
+        response = web.json_response({k: payload.get(k) for k in keys})
+        # A Supervisor announcement alone does not mean the user chose sensors.
+        self.last_device_read = time.monotonic()
+        if self.db.get("setup_pending") and self.db.get("sync_date"):
+            self.db.put(setup_pending=False)
+        return response
 
     def log(self, msg):
         entries = self.db.errors()
@@ -200,6 +204,7 @@ class Connect:
             repair = self.db.needs_repair
             if repair and not self.db.covers_history(data):
                 raise portal.FormatError("repair")
+            first_import = not self.db.get("sync_date")
             result = self.db.save(
                 data,
                 now()
@@ -214,6 +219,8 @@ class Connect:
             if repair:
                 log.info("Monatskorrektur abgeschlossen. Altbestand separat gesichert.")
             self.db.put(sync_error=None)
+            if first_import or repair or self.discovery.state == "error":
+                self.discovery.start()
             self.message = f"Import über {source} abgeschlossen."
             if not (result["new"] or result["corrected"]):
                 self.message = "Abruf erfolgreich. Keine neuen Messwerte."
@@ -414,7 +421,12 @@ def create(path, ingress="172.30.32.2", background=True):
 
     async def lifecycle(app):
         tasks = [asyncio.create_task(service.timer())] if background else []
-        if background and service.db.get("device_token"):
+        # Also resume after a crash between committing the first import and
+        # sending discovery, or an upgrade with a completed 0.3.0 import.
+        if background and (
+            service.db.get("device_token")
+            or (service.db.get("sync_date") and not service.db.needs_repair)
+        ):
             service.discovery.start()
         yield
         await service.discovery.stop()

@@ -239,7 +239,7 @@ Felder und gefüllte oder umrandete Tasten teilen den Kontrollradius. Navigation
 
 ## Components
 
-**Ersteinrichtung.** Eine Spalte mit maximal 36rem Breite. Die Hausmarke und „Schritt 1 von 2“ stehen über dem Portalzugang. Beim Import bleibt die Fortschrittsmeldung im selben Schritt. Bei einem Fehler sind erneuter Versuch und Zugangskorrektur erreichbar. „Schritt 2 von 2“ zeigt den letzten Messmonat und den Verbindungsstatus. „Zum Verbrauch“ bleibt sichtbar, auch wenn die Integration noch fehlt. Der native Home-Assistant-Dialog zeigt als einziges Feld die Sensoren.
+**Ersteinrichtung.** Die native Einrichtung erklärt die App-Quelle, bittet um Zustimmung und zeigt während der Installation den Fortschritt. Die Anmeldung öffnet sich in einem neuen Tab. Bei blockierten Pop-ups bleibt „Website öffnen“ erreichbar. Die App verwendet eine Spalte mit maximal 36rem Breite. Die Hausmarke und „Schritt 1 von 2“ stehen über dem Portalzugang. Beim Import bleibt die Fortschrittsmeldung im selben Schritt. Bei einem Fehler sind erneuter Versuch und Zugangskorrektur erreichbar. „Schritt 2 von 2“ nennt den letzten Messmonat und führt zurück zum ersten Tab. Dort erscheinen die Sensoren automatisch als einziges Auswahlfeld. Bei einem verlorenen Tab hilft die aufklappbare Anleitung. „Zum Verbrauch“ bleibt sichtbar. Nach dem ersten Sensorabruf wechselt die App zur Übersicht.
 
 **Navigation.** „Verbrauch“ und „Einstellungen“ wechseln die Ansicht. Eine 3px starke Unterkante markiert `aria-current="page"`. Die Mindesthöhe wechselt bei 43rem von 64 auf 46px. Nur ohne Wunsch nach reduzierter Bewegung wechseln Rahmen- und Textfarbe über 160ms mit `ease-out`. Bei `prefers-reduced-motion: reduce` erfolgt der Wechsel sofort.
 

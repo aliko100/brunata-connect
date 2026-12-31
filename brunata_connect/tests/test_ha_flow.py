@@ -1,5 +1,6 @@
 """Run the custom component against isolated HA boundary doubles."""
 
+import asyncio
 import importlib
 import json
 import sys
@@ -37,6 +38,21 @@ class Flow:
     def async_create_entry(self, **kwargs):
         return kwargs
 
+    def async_show_progress(self, **kwargs):
+        return {"type": "progress", **kwargs}
+
+    def async_show_progress_done(self, **kwargs):
+        return {"type": "progress_done", **kwargs}
+
+    def async_external_step(self, **kwargs):
+        return {"type": "external", **kwargs}
+
+    def async_external_step_done(self, **kwargs):
+        return {"type": "external_done", **kwargs}
+
+    def _async_in_progress(self):
+        return []
+
 
 class Entity:
     def __init__(self, coordinator):
@@ -53,6 +69,9 @@ def load_component():
             "homeassistant.core",
             "homeassistant.const",
             "homeassistant.helpers",
+            "homeassistant.data_entry_flow",
+            "homeassistant.helpers.network",
+            "homeassistant.helpers.config_entry_oauth2_flow",
             "homeassistant.components",
             "homeassistant.components.hassio",
             "homeassistant.helpers.aiohttp_client",
@@ -65,6 +84,12 @@ def load_component():
     modules["probatio"].Required = lambda name, default=(): (name, tuple(default))
     modules["homeassistant.core"].callback = lambda fn: fn
     modules["homeassistant"].config_entries.SOURCE_IGNORE = "ignore"
+    modules["homeassistant"].config_entries.SOURCE_USER = "user"
+    modules["homeassistant.data_entry_flow"].UnknownFlow = LookupError
+    modules["homeassistant.helpers.network"].NoURLAvailableError = ValueError
+    modules[
+        "homeassistant.helpers.config_entry_oauth2_flow"
+    ].HEADER_FRONTEND_BASE = "HA-Frontend-Base"
     modules["homeassistant"].config_entries.ConfigFlow = Flow
     modules["homeassistant"].config_entries.OptionsFlowWithReload = Flow
     modules["homeassistant.helpers"].selector.SelectSelector = dict
@@ -101,8 +126,18 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(sys.modules, modules))
         self.flow = flow.BrunataFlow()
         self.flow.context = {}
+        self.flow.flow_id = "guided-flow"
         self.flow.hass = MagicMock()
         self.flow.hass.config.components = {"hassio"}
+        self.flow.hass.async_create_task = asyncio.create_task
+        self.flow.hass.async_create_background_task = lambda coro, *a, **k: (
+            asyncio.create_task(coro)
+        )
+        self.flow.hass.config_entries.flow.async_configure = AsyncMock()
+        modules["homeassistant.helpers"].http.current_request.get.return_value = None
+        modules[
+            "homeassistant.helpers.network"
+        ].get_url.return_value = "http://ha.test:8123"
         self.flow.async_set_unique_id = AsyncMock(return_value=None)
         self.flow._abort_if_unique_id_configured = MagicMock()
         self.flow.async_update_reload_and_abort = MagicMock()
@@ -118,14 +153,18 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
 
     def test_discovery_uses_local_app_icon(self):
         icon = COMPONENT / "brand" / "icon.png"
-        self.assertEqual(icon.read_bytes(), (ROOT / "brunata_connect/icon.png").read_bytes())
+        self.assertEqual(
+            icon.read_bytes(), (ROOT / "brunata_connect/icon.png").read_bytes()
+        )
 
     async def test_discovery_title_complements_the_brand_in_both_languages(self):
         await self.flow.async_step_hassio(message())
         placeholders = self.flow.context["title_placeholders"]
         self.assertTrue(placeholders)
         for language in ("de", "en"):
-            texts = json.loads((COMPONENT / "translations" / f"{language}.json").read_text())
+            texts = json.loads(
+                (COMPONENT / "translations" / f"{language}.json").read_text()
+            )
             title = texts["config"]["flow_title"].format(**placeholders)
             self.assertNotIn(TOKEN, title)
             self.assertNotIn(title, ("", "brunata_connect", "BRUNATA Connect"))
@@ -167,11 +206,174 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
             self.assertIn("reason", result)
         self.session.get.assert_not_called()
 
-    async def test_ambiguous_or_missing_app_never_guesses(self):
-        for messages in ([], [message(), message("local_brunata_connect")]):
-            self.discovery.return_value = messages
-            self.assertIn("reason", await self.flow.async_step_user())
+    async def test_ambiguous_or_invalid_discovery_never_offers_a_new_install(self):
+        self.discovery.return_value = [message(), message("local_brunata_connect")]
+        self.assertEqual(await self.flow.async_step_user(), {"reason": "multiple_apps"})
+        self.discovery.return_value = [message(token=None)]
+        self.assertEqual(
+            await self.flow.async_step_user(), {"reason": "invalid_discovery"}
+        )
         self.session.get.assert_not_called()
+
+    async def test_no_supervisor_writes_before_consent_and_no_password_in_ha(self):
+        self.discovery.return_value = []
+        client = modules[
+            "homeassistant.components.hassio"
+        ].get_supervisor_client.return_value
+        client.reset_mock()
+        result = await self.flow.async_step_user()
+        self.assertEqual(result["step_id"], "confirm_app")
+        self.assertEqual(result["data_schema"], {})
+        self.assertEqual(len(client.mock_calls), 1)
+        self.flow.async_remove()
+        self.assertEqual(len(client.mock_calls), 1)
+
+    async def prepare_app(self, slug=SLUG, error=None):
+        self.discovery.return_value = []
+        first = await self.flow.async_step_user()
+        self.assertEqual(first["step_id"], "confirm_app")
+        with (
+            patch.object(
+                flow.provision, "prepare", return_value=slug, side_effect=error
+            ) as prepare,
+            patch.object(flow, "wait_ready", new_callable=AsyncMock) as ready,
+        ):
+            start = await self.flow.async_step_confirm_app({})
+            self.assertEqual(start["type"], "progress")
+            self.assertIs(
+                (await self.flow.async_step_prepare())["progress_task"],
+                start["progress_task"],
+            )
+            await start["progress_task"]
+            done = await self.flow.async_step_prepare()
+            self.assertEqual(done["type"], "progress_done")
+            prepare.assert_awaited_once()
+            if not error:
+                ready.assert_awaited_once_with(self.flow.hass, slug)
+            return await getattr(self.flow, "async_step_" + done["next_step_id"])()
+
+    async def test_install_opens_ingress_and_resumes_with_just_the_sensor_field(self):
+        request = SimpleNamespace(
+            headers={"HA-Frontend-Base": "https://home.example.org"}
+        )
+        modules["homeassistant.helpers"].http.current_request.get.return_value = request
+        with patch.object(flow, "POLL_INTERVAL", 0.01):
+            external = await self.prepare_app()
+            self.addCleanup(self.flow.async_remove)
+            self.assertEqual(external["type"], "external")
+            self.assertEqual(external["url"], "https://home.example.org/app/" + SLUG)
+            self.assertNotIn(TOKEN, str(external))
+            self.discovery.return_value = [message()]
+            await asyncio.wait_for(self.flow._poll_task, timeout=1)
+            self.flow.hass.config_entries.flow.async_configure.assert_awaited_once_with(
+                "guided-flow"
+            )
+            done = await self.flow.async_step_onboarding()
+            self.assertEqual(done["type"], "external_done")
+            form = await getattr(self.flow, "async_step_" + done["next_step_id"])()
+            self.assertEqual(
+                list(form["data_schema"]), [("sensors", ("last_month", "year_to_date"))]
+            )
+            self.session.get.assert_not_called()
+            selected = await self.flow.async_step_user({"sensors": ["forecast_year"]})
+            self.assertEqual(selected["options"], {"sensors": ["forecast_year"]})
+            self.assertEqual(selected["data"], {"host": HOST, "token": TOKEN})
+
+    async def test_closing_flow_stops_waiting_for_portal(self):
+        first = await self.prepare_app("local_brunata_connect")
+        task = self.flow._poll_task
+        self.assertEqual(first["url"], "http://ha.test:8123/app/local_brunata_connect")
+        self.assertEqual(await self.flow.async_step_onboarding(), first)
+        self.assertIs(task, self.flow._poll_task)
+        self.flow.async_remove()
+        await asyncio.gather(task, return_exceptions=True)
+        self.assertTrue(task.cancelled())
+        self.flow.hass.config_entries.flow.async_configure.assert_not_awaited()
+
+    async def test_install_failure_gives_safe_reason_without_starting_external_step(
+        self,
+    ):
+        result = await self.prepare_app(
+            error=flow.provision.ProvisionError("install_failed")
+        )
+        self.assertEqual(result["reason"], "install_failed")
+        self.assertIsNone(self.flow._poll_task)
+
+    async def test_hassio_cannot_start_a_second_flow_during_user_setup(self):
+        self.flow._async_in_progress = lambda: [{"context": {"source": "user"}}]
+        self.assertEqual(
+            await self.flow.async_step_hassio(message()),
+            {"reason": "already_in_progress"},
+        )
+
+    async def test_lost_onboarding_is_replaced_but_running_build_is_left_alone(self):
+        self.flow.context = {"source": "user"}
+        existing = {
+            "flow_id": "old",
+            "context": {"source": "user"},
+            "step_id": "prepare",
+        }
+        self.flow._async_in_progress = lambda: [existing]
+        self.assertEqual(
+            await self.flow.async_step_user(), {"reason": "already_in_progress"}
+        )
+        abort = self.flow.hass.config_entries.flow.async_abort
+        abort.assert_not_called()
+        existing["step_id"] = "onboarding"
+        result = await self.flow.async_step_user()
+        abort.assert_called_once_with("old")
+        self.assertEqual(result["step_id"], "user")
+
+    async def test_discovery_cannot_choose_between_two_running_apps(self):
+        self.discovery.return_value = [message(), message("local_brunata_connect")]
+        self.assertEqual(
+            await self.flow.async_step_hassio(message()), {"reason": "multiple_apps"}
+        )
+        self.session.get.assert_not_called()
+
+    async def test_revoked_key_can_return_to_app_until_new_discovery(self):
+        await self.flow.async_step_user()
+        self.response.status = 401
+        confirm = await self.flow.async_step_user({"sensors": ["sync_at"]})
+        self.assertEqual(confirm["step_id"], "confirm_app")
+        self.assertEqual(confirm["errors"]["base"], "invalid_auth")
+        with (
+            patch.object(flow.provision, "prepare", return_value=SLUG),
+            patch.object(flow, "wait_ready", new_callable=AsyncMock),
+            patch.object(flow, "POLL_INTERVAL", 0.01),
+        ):
+            start = await self.flow.async_step_confirm_app({})
+            await start["progress_task"]
+            done = await self.flow.async_step_prepare()
+            external = await getattr(self.flow, "async_step_" + done["next_step_id"])()
+            self.addCleanup(self.flow.async_remove)
+            self.assertEqual(external["type"], "external")
+            await asyncio.sleep(0.035)
+            self.assertIsNone(self.flow._connection)
+            self.discovery.return_value = [message(token="d" * 32)]
+            await asyncio.wait_for(self.flow._poll_task, timeout=1)
+            self.assertEqual(self.flow._connection["token"], "d" * 32)
+
+    async def test_frontend_origin_never_supplies_a_redirect_or_credentials(self):
+        for invalid in (
+            "javascript:alert(1)",
+            "https://user:pw@example.org",
+            "https://ha.test/redirect?to=x",
+        ):
+            modules[
+                "homeassistant.helpers"
+            ].http.current_request.get.return_value = SimpleNamespace(
+                headers={"HA-Frontend-Base": invalid}
+            )
+            self.assertEqual(flow.frontend_base(self.flow.hass), "http://ha.test:8123")
+
+    async def test_ingress_waits_for_running_server_without_sending_credentials(self):
+        self.response.status = 401
+        await flow.wait_ready(self.flow.hass, SLUG)
+        args, kwargs = self.session.get.call_args
+        self.assertEqual(args, ("http://" + HOST + ":8099/device/v1",))
+        self.assertFalse(kwargs["allow_redirects"])
+        self.assertNotIn("Authorization", kwargs.get("headers", {}))
 
     async def test_new_key_for_same_app_keeps_selection(self):
         # Core skips discovery entirely for single-config-entry domains with an entry.
@@ -296,4 +498,19 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(set(texts["entity"]["sensor"]), set(VALUES))
             for section in ("config", "options"):
                 for step in texts[section]["step"].values():
-                    self.assertEqual(list(step["data"]), ["sensors"])
+                    if "data" in step:
+                        self.assertEqual(list(step["data"]), ["sensors"])
+            config = texts["config"]
+            self.assertIn("confirm_app", config["step"])
+            self.assertIn("onboarding", config["step"])
+            self.assertIn("prepare", config["progress"])
+            for reason in (
+                "install_failed",
+                "start_failed",
+                "multiple_apps",
+                "repository_failed",
+                "update_required",
+                "onboarding_timeout",
+                "no_url",
+            ):
+                self.assertIn(reason, config["abort"])
