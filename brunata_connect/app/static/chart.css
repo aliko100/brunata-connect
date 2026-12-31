@@ -11,7 +11,6 @@
   gap: var(--space-2);
 }
 .chart-heading { justify-content: space-between }
-.chart-heading h2 { font-size: var(--text-title); margin: 0 }
 #chartyear { min-height: 44px; width: auto }
 .chart-legend {
   margin-block: var(--space-2) var(--space-3);
@@ -254,6 +253,10 @@
 @container chart (max-width: 13rem) {
   #bars button { grid-column: span 4 }
 }
-@container chart (max-width: 9rem) {
-  .chart-heading h2 { font-size: var(--text-base) }
+/* Give the month its own line so the two years stay aligned at text zoom. */
+@container chart (max-width: 21rem) {
+  #chart table, #chart thead, #chart tbody { display: block }
+  #chart tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #chart th:first-child { grid-column: 1 / -1; width: auto; border: 0; padding-bottom: 0 }
+  #chart :is(th,td):not(:first-child) { padding-top: 0 }
 }

@@ -216,3 +216,6 @@ summary {min-height:44px; padding-block:var(--space-3)}
   h1,h2,button,label {hyphens:auto}
   .summary {grid-template-columns:100%}
 }
+@media(max-width:11rem) {
+  h2 {font-size:var(--text-sm)}
+}

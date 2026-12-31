@@ -162,6 +162,22 @@ class ChartTests(unittest.TestCase):
         }""")
         self.assertEqual(lines, 1)
 
+    def test_enlarged_table_keeps_headers_and_month_names_intact(self):
+        self.page.set_viewport_size({"width": 320, "height": 800})
+        session = self.page.context.new_cdp_session(self.page)
+        session.send("Page.setFontSizes", {"fontSizes": {"standard": 32}})
+        self.page.locator("#chart summary").click()
+        headers = self.page.get_by_role("table").locator("th")
+        self.assertEqual(headers.count(), 15)
+        for header in headers.all():
+            with self.subTest(header=header.inner_text()):
+                self.assertTrue(header.evaluate("""cell => {
+                    const range = document.createRange()
+                    range.selectNodeContents(cell)
+                    return range.getClientRects().length === 1 && cell.scrollWidth <= cell.clientWidth
+                }"""))
+        self.assertLessEqual(self.page.evaluate("document.body.scrollWidth"), 320)
+
     def test_fractional_reading_is_not_presented_as_zero(self):
         self.render({
             "target": "2026-01",
