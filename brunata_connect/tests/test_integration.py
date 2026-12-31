@@ -1,14 +1,10 @@
-import asyncio
 import os
-import socket
-import unittest
 from unittest.mock import patch
 
 from aiohttp.test_utils import AioHTTPTestCase
-from amqtt.broker import Broker as LocalBroker
 from playwright.async_api import async_playwright
 
-from app import broker, portal
+from app import portal
 from app.server import create
 
 
@@ -23,10 +19,20 @@ class Browser(AioHTTPTestCase):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             await page.goto(str(self.client.make_url("/")))
-            await page.wait_for_selector("#enabled:checked")
+            await page.wait_for_selector("#email:visible")
+            self.assertFalse(await page.is_visible("#schedule"))
             await page.fill("#email", "demo@example.org")
             await page.fill("#password", "fake")
-            await page.click("#save")
+            with patch(
+                "app.portal.fetch",
+                return_value={("2025-01", False): 123, ("2025-02", False): 0},
+            ) as fetch:
+                await page.click("#save")
+                await page.wait_for_selector("#finishSetup:visible", timeout=6000)
+                fetch.assert_awaited_once_with(
+                    {"email": "demo@example.org", "password": "fake"}, "history"
+                )
+            await page.click("#finishSetup")
             await page.wait_for_selector("#history:visible")
             await page.click("#settingsNav")
             await page.wait_for_selector("#delete:visible")
@@ -84,42 +90,3 @@ class Browser(AioHTTPTestCase):
                     },
                 )
             await b.close()
-
-
-class Wire(unittest.IsolatedAsyncioTestCase):
-    async def test_retained(self):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        local = LocalBroker(
-            {
-                "listeners": {"default": {"type": "tcp", "bind": f"127.0.0.1:{port}"}},
-                "plugins": {
-                    "amqtt.plugins.authentication.AnonymousAuthPlugin": {
-                        "allow_anonymous": True
-                    }
-                },
-            }
-        )
-        await local.start()
-        self.addAsyncCleanup(local.shutdown)
-        cfg = {
-            "host": "127.0.0.1",
-            "port": port,
-            "username": "demo",
-            "password": "test",
-        }
-        client = broker.Broker()
-        self.addAsyncCleanup(asyncio.to_thread, client.close)
-        await asyncio.to_thread(client.connect, cfg)
-        payload = {"last_month_period": "2026-01", "last_month": 5}
-        await asyncio.to_thread(client.publish, payload)
-        second = broker.Broker()
-        self.addAsyncCleanup(asyncio.to_thread, second.close)
-        await asyncio.to_thread(second.connect, cfg)
-        self.assertEqual(second.latest, "2026-01")
-        self.assertEqual(
-            second.seen, {k for k, _ in broker.discovery()} | {broker.STATE}
-        )
-        with self.assertRaises(ValueError):
-            second.publish({"last_month_period": "2025-12"})

@@ -48,7 +48,7 @@ class AuthError(Exception):
 
 class FormatError(Exception):
     messages = {
-        "repair": "Verlauf unvollständig. Alte Daten gesichert, Veröffentlichung pausiert. Verlauf erneut importieren.",
+        "repair": "Verlauf unvollständig. Bisherige Daten bleiben gespeichert. Bitte den Verlauf erneut importieren.",
         "http_status": "Monatsseite hat eine unerwartete HTTP-Antwort geliefert.",
         "http_series": "Datenreihen in der HTTP-Antwort nicht eindeutig.",
         "http_point": "Datum oder Prognosekennzeichen nicht eindeutig.",
@@ -189,7 +189,15 @@ def decode_chart(page, year):
     return rows
 
 
-async def http_months(request, history):
+def _selected_years(available, history, years):
+    offered = set(available)
+    if history:
+        return offered
+    recent = set(sorted(offered, reverse=True)[:2])
+    return recent | offered.intersection(years)
+
+
+async def http_months(request, history, *, years=()):
     async def get(params, ajax=False):
         response = await request.get(
             COMPARE.split("?")[0],
@@ -230,15 +238,16 @@ async def http_months(request, history):
     groups = first.options.get("Nutzergruppe", [])
     if len(groups) != 1 or "kWh" not in groups[0][1]:
         raise FormatError("unit")
-    years = [(period(t), v) for v, t, _ in choices]
-    if not years or any(not y or v != f"01.01.{y}" for y, v in years):
+    offered = [(period(t), v) for v, t, _ in choices]
+    if any(not y or v != f"01.01.{y}" for y, v in offered):
         raise FormatError("period")
     rows = {}
-    for y, v in sorted(years, reverse=True)[: None if history else 2]:
+    selected = _selected_years((y for y, _ in offered), history, years)
+    for y in sorted(selected, reverse=True):
         log.info("HTTP Monatsabruf Jahr=%d", y)
         doc = await get(
             dict(
-                startHp=v,
+                startHp=f"01.01.{y}",
                 mediumType="Heizung",
                 nutzergruppennummer=groups[0][0],
                 chartType="Column",
@@ -250,6 +259,13 @@ async def http_months(request, history):
         )
         rows.update(decode_chart(doc, y))
     return rows
+
+
+def _forecast(name, point):
+    details = html.unescape(
+        f"{name} {point['label']} {point['value']} {point.get('extra', '')}"
+    )
+    return point.get("estimated") is True or bool(FORECAST.search(details))
 
 
 def parse(snapshot, selected=None):
@@ -290,10 +306,7 @@ def parse(snapshot, selected=None):
             if not year or ("vorjahr" in name.lower() and not years):
                 raise FormatError
             m = f"{year}-{MONTHS.index(short) + 1:02}"
-            raw = p["value"]
-            details = html.unescape(f"{name} {label} {raw} {p.get('extra', '')}")
-            forecast = p.get("estimated") is True or bool(FORECAST.search(details))
-            merge(rows, (m, forecast), number(raw))
+            merge(rows, (m, _forecast(name, p)), number(p["value"]))
     if not rows:
         raise FormatError("empty" if snapshot else "chart")
     return rows
@@ -312,10 +325,10 @@ CHARTS = """() => (window.Highcharts?.charts || []).filter(c=>c && c.renderTo.of
  return {
  label:s.xAxis?.options?.type==='datetime' || (Number.isFinite(p.x) && Math.abs(p.x)>1e10)
    ? ['Jan','Feb','Mrz','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'][Number(new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Berlin',month:'numeric'}).format(p.x))-1] : String(p.category ?? p.name),
- estimated:p.isHochrechnung === true || p.options.isHochrechnung === true,
- value:p.y, extra:[tooltip,p.name,p.options.description,p.dataLabel?.element?.textContent,
+ estimated:p.isHochrechnung === true || p.options?.isHochrechnung === true,
+ value:p.y, extra:[tooltip,p.name,p.options?.description,p.dataLabel?.element?.textContent,
  s.xAxis?.ticks?.[p.x]?.label?.element?.textContent,p.graphic?.element?.getAttribute('aria-label'),
- Object.values(p.options.custom || {}).join(' '),p.options.isForecast?'Prognose':''].join(' ')
+ Object.values(p.options?.custom || {}).join(' '),p.options?.isForecast?'Prognose':''].join(' ')
  }})
 })))"""
 
@@ -336,7 +349,7 @@ SVG = """() => [...document.querySelectorAll('svg.highcharts-root')].filter(svg=
 })"""
 
 
-def parse_svg(charts, year):
+def parse_svg(charts, year, snapshot=()):
     if len(charts) != 1:
         raise FormatError("svg")
     chart = charts[0]
@@ -350,9 +363,27 @@ def parse_svg(charts, year):
         raise FormatError("unit")
     if not labels or len(labels) != len(values):
         raise FormatError("svg")
+    # The SVG axis owns the month. Point timestamps can be shifted, but
+    # Highcharts may be the only source of a forecast marker.
+    points = []
+    if snapshot:
+        current = [
+            s for s in snapshot if s["name"].strip().casefold().startswith(CURRENT)
+        ]
+        if len(current) != 1:
+            raise FormatError("svg")
+        series = current[0]
+        if PERIOD.findall(series.get("subtitle") or "") != [str(year)]:
+            raise FormatError("year")
+        points = [
+            (number(p["value"]), _forecast(series["name"], p))
+            for p in series["points"] if p["value"] is not None
+        ]
+        if len(points) != len(values):
+            raise FormatError("svg")
     rows = {}
     last = 0
-    for label, raw in zip(labels, values, strict=True):
+    for index, (label, raw) in enumerate(zip(labels, values, strict=True)):
         short = label.lower()[:3].replace("mrz", "mär")
         if short not in MONTHS or MONTHS.index(short) + 1 <= last:
             raise FormatError("month")
@@ -361,7 +392,14 @@ def parse_svg(charts, year):
         if len(parts) != 1:
             raise FormatError("svg")
         value = parts.pop()
-        merge(rows, (f"{year}-{last:02}", bool(FORECAST.search(value))), number(value))
+        amount = number(value)
+        forecast = bool(FORECAST.search(value))
+        if points:
+            point_value, estimated = points[index]
+            if point_value != amount:
+                raise FormatError("svg")
+            forecast = forecast or estimated
+        merge(rows, (f"{year}-{last:02}", forecast), amount)
     if not rows:
         raise FormatError("empty")
     return rows
@@ -380,7 +418,7 @@ async def selected_rows(frame, year, koeln):
             and charts[0]["values"]
             and len(charts[0]["values"]) == len(charts[0]["months"])
         ):
-            rows = parse_svg(charts, year)
+            rows = parse_svg(charts, year, await frame.evaluate(CHARTS))
             log.info("Kalendermonate aus der beschrifteten Portalachse übernommen.")
             return rows
     try:
@@ -403,7 +441,7 @@ async def selected_rows(frame, year, koeln):
         if not koeln or error.reason not in ("chart", "month", "empty", "unit"):
             raise
         log.warning("Diagrammdaten nicht lesbar (%s). Prüfe SVG.", error.reason)
-        return parse_svg(await frame.evaluate(SVG), year)
+        return parse_svg(await frame.evaluate(SVG), year, snapshot)
 
 
 async def settle(frame):
@@ -414,7 +452,7 @@ async def settle(frame):
     await frame.wait_for_timeout(500)
 
 
-async def read_chart(frame, history):
+async def read_chart(frame, history, *, years=()):
     await settle(frame)
     switches = frame.locator(
         "#Cumulated_Value,#Witterungsbereinigt_Value,#Relative_Value"
@@ -430,23 +468,24 @@ async def read_chart(frame, history):
         options = await select.locator("option").evaluate_all(
             "os=>os.map(o=>[o.value,o.text.trim(),o.selected])"
         )
-        years = [(v, period(t), s) for v, t, s in options if period(t)]
-        if years:
-            choices.append((select, years))
+        offered = [(v, period(t), s) for v, t, s in options if period(t)]
+        if offered:
+            choices.append((select, offered))
     if not choices:
         if history:
             raise FormatError("period")
         return parse(await frame.evaluate(CHARTS))
     if len(choices) != 1:
         raise FormatError("period")
-    select, years = choices[0]
+    select, offered = choices[0]
+    selected = _selected_years((y for _, y, _ in offered), history, years)
     koeln = await select.get_attribute("id") == "StartHp"
-    log.info("Browser Zeiträume=%d Kölner Jahresauswahl=%s", len(years), koeln)
+    log.info("Browser Zeiträume=%d Kölner Jahresauswahl=%s", len(offered), koeln)
     rows = {}
-    for v, y, active in sorted(years, key=lambda x: x[2], reverse=True):
+    for v, y, active in sorted(offered, key=lambda x: x[2], reverse=True):
+        if y not in selected:
+            continue
         if not active:
-            if not history and y < max(t[1] for t in years) - 1:
-                continue
             log.info("Wechsel zu Jahr=%d", y)
             before = None if koeln else await frame.evaluate(CHARTS)
             await select.select_option(v, force=True)
@@ -501,7 +540,7 @@ async def find_chart(page, timeout):
     return None
 
 
-async def browser_months(page, history):
+async def browser_months(page, history, *, years=()):
     response = await page.goto(COMPARE, wait_until="domcontentloaded")
     log.info("Browser Monatsseite HTTP=%s", response.status if response else "-")
     if response and response.status in (401, 403):
@@ -529,10 +568,10 @@ async def browser_months(page, history):
     if frame is None:
         raise FormatError("missing")
     log.info("Monatsansicht geladen. Eingebetteter Frame=%s", frame != page.main_frame)
-    return Readings(await read_chart(frame, history), "Diagramm")
+    return Readings(await read_chart(frame, history, years=years), "Diagramm")
 
 
-async def extract(page, login, mode):
+async def extract(page, login, mode, *, years=()):
     async def restrict(route):
         url = urlsplit(route.request.url)
         if url.scheme == "https" and url.netloc == HOST:
@@ -581,7 +620,8 @@ async def extract(page, login, mode):
         raise AuthError from e
     log.info("Anmeldeseite verlassen. Starte HTTP-Abruf.")
     try:
-        return Readings(await http_months(page.request, mode == "history"), "HTTP")
+        rows = await http_months(page.request, mode == "history", years=years)
+        return Readings(rows, "HTTP")
     except (
         FormatError,
         KeyError,
@@ -594,10 +634,10 @@ async def extract(page, login, mode):
             "HTTP-Auswertung abgebrochen. Grund=%s. Wechsle zur Browseransicht.",
             error.reason if isinstance(error, FormatError) else type(error).__name__,
         )
-    return await browser_months(page, mode == "history")
+    return await browser_months(page, mode == "history", years=years)
 
 
-async def fetch(login, mode):
+async def fetch(login, mode, *, years=()):
     env = {
         k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TMPDIR")
     }
@@ -614,6 +654,6 @@ async def fetch(login, mode):
                 service_workers="block",
                 accept_downloads=False,
             )
-            return await extract(page, login, mode)
+            return await extract(page, login, mode, years=years)
         finally:
             await browser.close()

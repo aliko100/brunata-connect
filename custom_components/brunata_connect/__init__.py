@@ -10,21 +10,24 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 DOMAIN = "brunata_connect"
 NAME = "BRUNATA Connect"
-HOSTS = ("380910bd-brunata-connect", "local-brunata-connect")
-SENSORS = {
-    "last_month": "Heizung letzter Abrechnungsmonat",
-    "year_to_date": "Heizung Abrechnungsjahr",
-    "prior_year_same_period": "Vorjahreszeitraum",
-    "change_percent": "Änderung zum Vorjahr",
-    "forecast_year": "Jahresprognose",
-    "last_month_period": "Letzter Verbrauchsmonat",
-    "sync_at": "Letzte Synchronisierung",
+HOSTS = {
+    "380910bd_brunata_connect": "380910bd-brunata-connect",
+    "local_brunata_connect": "local-brunata-connect",
 }
+SENSORS = (
+    "last_month",
+    "year_to_date",
+    "prior_year_same_period",
+    "change_percent",
+    "forecast_year",
+    "last_month_period",
+    "sync_at",
+)
 DEFAULT = ["last_month", "year_to_date"]
 
 
 async def read(hass, token, host):
-    if host not in HOSTS:
+    if host not in HOSTS.values():
         raise UpdateFailed("Unbekannte App")
     try:
         async with async_get_clientsession(hass).get(
@@ -38,7 +41,7 @@ async def read(hass, token, host):
             if response.status != 200:
                 raise UpdateFailed("App nicht erreichbar")
             data = await response.json()
-            if not isinstance(data, dict) or not SENSORS.keys() <= data.keys():
+            if not isinstance(data, dict) or not set(SENSORS).issubset(data):
                 raise UpdateFailed("Unerwartetes Datenformat")
             return data
     except (TimeoutError, ClientError, ValueError) as err:
@@ -46,15 +49,19 @@ async def read(hass, token, host):
 
 
 async def async_setup_entry(hass, entry):
+    # Version 0.2 could save a replacement credential alongside the selection.
+    if "token" in entry.options:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, "token": entry.options["token"]},
+            options={"sensors": entry.options.get("sensors", DEFAULT)},
+        )
+
     async def refresh():
         try:
-            return await read(
-                hass,
-                entry.options.get("token", entry.data["token"]),
-                entry.data["host"],
-            )
+            return await read(hass, entry.data["token"], entry.data["host"])
         except PermissionError as err:
-            raise UpdateFailed("Verbindungscode unter Konfigurieren erneuern") from err
+            raise UpdateFailed("Verbinde die App erneut mit Home Assistant.") from err
 
     coordinator = DataUpdateCoordinator(
         hass,

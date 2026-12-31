@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from aiohttp.test_utils import AioHTTPTestCase
 from aiohttp.web import HTTPConflict
 
-from app import broker, portal
+from app import portal
 from app.model import DEFAULT, Store, previous, schedule, settings
 from app.server import Connect, create
 
@@ -121,16 +121,6 @@ class Core(unittest.TestCase):
         self.assertEqual(schedule(db, berlin("2026-03-30"))[1], "2026-04-regular")
         db.put(settings=dict(DEFAULT, enabled=False))
         self.assertIsNone(schedule(db, berlin("2026-04-30")))
-
-    def test_mqtt(self):
-        for topic, c in broker.discovery():
-            self.assertEqual(c["state_topic"], "brunata_koeln/uvi/heizung")
-            self.assertEqual(
-                topic,
-                "homeassistant/sensor/brunata_koeln/" + c["unique_id"][14:] + "/config",
-            )
-            self.assertEqual(c["device"]["identifiers"], ["brunata_koeln_uvi"])
-            self.assertNotIn("state_class", c)
 
 
 class API(AioHTTPTestCase):

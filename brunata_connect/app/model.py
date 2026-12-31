@@ -130,10 +130,26 @@ class Store:
     def errors(self):
         return self.conn.execute("SELECT * FROM errors ORDER BY rowid DESC").fetchall()
 
+    def missing_months(self, day):
+        if self.needs_repair:
+            return []
+        actual = self.months(False)
+        if not actual:
+            return []
+        # The first available year can start partway through a tenancy.
+        start, end = min(actual), previous(day)
+        months = (
+            f"{year:04}-{month:02}"
+            for year in range(int(start[:4]), int(end[:4]) + 1)
+            for month in range(1, 13)
+        )
+        return [m for m in months if start <= m <= end and m not in actual]
+
     def save(self, data, at, mode):
         repair = self.needs_repair
         if repair and (mode != "history" or not self.covers_history(data)):
             raise ValueError("Incomplete calendar repair")
+        before = self.months(False)
         with self.conn:
             if repair:
                 self.conn.execute(
@@ -155,7 +171,17 @@ class Store:
                     self.conn.execute(
                         "DELETE FROM readings WHERE month=? AND forecast=1", (m,)
                     )
-            self.put(sync_date=at, sync_mode=mode, retry=None, blocked=False)
+            after = self.months(False)
+            result = {
+                "new": sorted(after.keys() - before.keys()),
+                "corrected": sorted(
+                    m for m in after.keys() & before.keys() if after[m] != before[m]
+                ),
+            }
+            self.put(
+                sync_date=at, sync_mode=mode, sync_result=result, retry=None, blocked=False
+            )
+        return result
 
     def months(self, forecast):
         return {

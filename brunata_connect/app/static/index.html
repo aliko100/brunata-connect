@@ -25,6 +25,7 @@
       </svg>
       BRUNATA <span>Connect</span>
     </strong>
+    <span id="step" hidden></span>
     <nav aria-label="Hauptnavigation">
       <button id="overviewNav" disabled aria-controls="overview">Verbrauch</button>
       <button id="settingsNav" disabled aria-controls="settings">Einstellungen</button>
@@ -41,7 +42,7 @@
   <section id="overview" hidden>
     <div class="toolbar">
       <div>
-        <h1>Heizverbrauch</h1>
+        <h1 id="reportTitle" tabindex="-1">Heizverbrauch</h1>
         <p id="last"></p>
       </div>
       <button id="manual">
@@ -87,20 +88,22 @@
     <section class="sync">
       <div>
         <h2>Synchronisierung</h2>
+        <p id="syncResult"></p>
+        <p id="gaps"></p>
         <p id="next"></p>
-        <p id="mqtt"></p>
-        <button class="link" id="openOutput" hidden>Gerät &amp; Sensoren prüfen</button>
+        <button class="link" id="openDevice">Sensoren einrichten</button>
       </div>
       <button class="secondary" id="history">Verlauf importieren</button>
     </section>
   </section>
 
   <section id="settings" hidden>
-    <h1 id="settingsTitle">Einstellungen</h1>
-    <div class="setting">
-      <div><h2>Portalzugang</h2>
-        <p>BRUNATA Köln/Hürth</p>
-        <p>Die App speichert deine Zugangsdaten lokal. Beim Testen wird nichts gespeichert.</p>
+    <h1 id="settingsTitle" tabindex="-1">Einstellungen</h1>
+    <div class="setting" id="access">
+      <div>
+        <h2>Portalzugang</h2>
+        <p id="loginIntro">Melde dich bei BRUNATA Köln/Hürth an. Die App speichert deinen Zugang lokal und lädt deine Monatswerte.</p>
+        <p id="loginSettings">BRUNATA Köln/Hürth. Die App speichert deine Zugangsdaten lokal. Beim Testen wird nichts gespeichert.</p>
       </div>
       <form id="portal">
         <label>E-Mail oder Benutzername<input id="email" autocomplete="username" required></label>
@@ -114,6 +117,13 @@
         <button type="button" class="danger" id="delete">Zugangsdaten löschen</button>
         <button type="button" class="danger" id="reset">Lokale Daten zurücksetzen</button>
       </form>
+    </div>
+    <div id="importPanel" hidden>
+      <p id="importStatus" role="status" tabindex="-1"></p>
+      <div class="actions">
+        <button id="retryImport">Erneut versuchen</button>
+        <button class="secondary" id="editLogin">Zugang ändern</button>
+      </div>
     </div>
     <div class="setting">
       <div><h2>Heiztarif</h2>
@@ -150,45 +160,32 @@
         <p role="status"></p>
       </form>
     </div>
-    <div class="setting">
-      <div><h2>Gerät &amp; Sensoren</h2>
-        <p>Der Verlauf bleibt auch bei der Ausgabe an Home Assistant lokal gespeichert.</p>
-      </div>
+    <div class="setting" id="sensors">
       <div>
-        <form id="outputForm">
-          <label>Ausgabe<select id="output">
-            <option value="local">Nur in der App</option>
-            <option value="device">Gerät ohne MQTT</option>
-            <option value="mqtt">MQTT Discovery</option>
-          </select></label>
-          <button>Ausgabe speichern</button>
-          <p role="status"></p>
-        </form>
-        <div id="devicePanel" hidden>
-          <p id="deviceState"></p>
-          <ol>
-            <li>
-              Einmalig die <a target="_blank" rel="noopener noreferrer"
-                href="https://my.home-assistant.io/redirect/hacs_repository/?owner=aliko100&amp;repository=brunata-connect&amp;category=integration">Integration über HACS</a>
-              installieren und Home Assistant neu starten.
-              <a target="_blank" rel="noopener noreferrer"
-                href="https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md">Anleitung ohne HACS</a>
-            </li>
-            <li>Verbindungscode erstellen und kopieren. Behandle ihn wie ein Passwort.</li>
-            <li>
-              <a target="_blank" rel="noopener noreferrer"
-                href="https://my.home-assistant.io/redirect/config_flow_start/?domain=brunata_connect">Gerät in Home Assistant hinzufügen</a>,
-              Code einfügen und Sensoren auswählen.
-            </li>
-          </ol>
-          <button id="pair">Verbindungscode erstellen</button>
-          <p role="status"></p>
-          <div id="codeBox" hidden>
-            <label>Verbindungscode<input id="code" readonly autocomplete="off"></label>
-            <button class="secondary" id="copyCode">Kopieren</button>
-            <button class="secondary" id="hideCode">Ausblenden</button>
+        <h2>Sensoren für Home Assistant</h2>
+        <p id="importResult"></p>
+      </div>
+      <div id="devicePanel">
+        <div id="install">
+          <p>Installiere die Integration BRUNATA Connect und starte Home Assistant neu. Verbinde danach die App, um deine Sensoren auszuwählen.</p>
+          <div class="actions" id="installLinks">
+            <a target="_blank" rel="noopener noreferrer"
+              href="https://my.home-assistant.io/redirect/hacs_repository/?owner=aliko100&amp;repository=brunata-connect&amp;category=integration">Integration in HACS öffnen</a>
+            <a target="_blank" rel="noopener noreferrer"
+              href="https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md#installation-ohne-hacs">Anleitung ohne HACS</a>
           </div>
         </div>
+        <p id="deviceState" role="status" tabindex="-1"></p>
+        <div class="actions">
+          <button id="discover">Verbindung starten</button>
+          <a id="integrations" href="/config/integrations/dashboard" target="_blank" rel="noopener noreferrer">Geräte &amp; Dienste öffnen</a>
+          <button class="secondary" id="finishSetup">Zum Verbrauch</button>
+        </div>
+        <details id="deviceHelp" hidden>
+          <summary>BRUNATA Connect fehlt?</summary>
+          <p>Prüfe, ob die Integration installiert ist. Starte Home Assistant nach der Installation neu.</p>
+          <p>Wähle unter „Geräte &amp; Dienste“ die Option „Integration hinzufügen“ und suche nach „BRUNATA Connect“.</p>
+        </details>
       </div>
     </div>
     <div class="setting">

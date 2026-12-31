@@ -1,4 +1,4 @@
-"""Pair one app and select its sensors from Devices & Services."""
+"""Pair one Supervisor app and let the user choose its sensors."""
 
 import re
 
@@ -9,60 +9,114 @@ except ImportError:
 
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from . import DEFAULT, DOMAIN, HOSTS, NAME, SENSORS, read
 
 
-def schema(selected, required):
-    key = vol.Required if required else vol.Optional
+def schema(selected):
     return vol.Schema(
         {
-            key("token"): selector.TextSelector(
-                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            vol.Required("sensors", default=selected): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(SENSORS),
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                    translation_key="sensors",
+                )
             ),
-            vol.Required("sensors", default=selected): cv.multi_select(SENSORS),
         }
     )
 
 
-async def connect(hass, user_input, hosts):
-    if not user_input["sensors"]:
-        return None, "no_sensors"
-    token = user_input["token"].strip()
+def connection(slug, config):
+    """Only trust Supervisor's app identity, never an address from config."""
+    token = config.get("token")
+    if slug not in HOSTS or not isinstance(token, str):
+        return None
     if not re.fullmatch(r"[a-zA-Z0-9_-]{32}", token):
-        return None, "invalid_auth"
-    for host in hosts:
-        try:
-            await read(hass, token, host)
-        except PermissionError:
-            return None, "invalid_auth"
-        except UpdateFailed:
-            continue
-        return host, None
-    return None, "cannot_connect"
+        return None
+    return {"host": HOSTS[slug], "token": token}
+
+
+async def check(hass, data):
+    try:
+        await read(hass, data["token"], data["host"])
+    except PermissionError:
+        return "invalid_auth"
+    except UpdateFailed:
+        return "cannot_connect"
+    return None
 
 
 class BrunataFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+    _connection = None
+
+    async def async_step_hassio(self, discovery_info):
+        data = connection(discovery_info.slug, discovery_info.config)
+        if not data:
+            return self.async_abort(reason="invalid_discovery")
+        self.context["title_placeholders"] = {"name": NAME}
+        self._connection = data
+        return await self.async_step_user()
 
     async def async_step_user(self, user_input=None):
-        await self.async_set_unique_id(DOMAIN)
-        self._abort_if_unique_id_configured()
+        entry = await self.async_set_unique_id(DOMAIN)
+        if self._connection is None:
+            if "hassio" not in self.hass.config.components:
+                return self.async_abort(reason="no_app")
+
+            # Only Supervisor installations have this optional dependency.
+            from aiohasupervisor import SupervisorError
+            from homeassistant.components.hassio import get_supervisor_client
+
+            try:
+                messages = await get_supervisor_client(self.hass).discovery.list()
+            except (SupervisorError, TimeoutError):
+                return self.async_abort(reason="cannot_connect")
+            apps = [
+                connection(msg.addon, msg.config)
+                for msg in messages
+                if msg.service == DOMAIN and msg.addon in HOSTS
+            ]
+            if len(apps) != 1 or not apps[0]:
+                return self.async_abort(reason="no_app")
+            self._connection = apps[0]
+
+        data = self._connection
+        if entry and entry.source == config_entries.SOURCE_IGNORE:
+            # Core lets a manual flow restore a previously ignored discovery.
+            self._abort_if_unique_id_configured()
+        elif entry:
+            if entry.data["host"] != data["host"] or entry.data == data:
+                return self.async_abort(reason="already_configured")
+            if error := await check(self.hass, data):
+                return self.async_abort(reason=error)
+            return self.async_update_reload_and_abort(
+                entry,
+                data=data,
+                options={"sensors": entry.options.get("sensors", DEFAULT)},
+                reason="reconnected",
+            )
+
         errors = {}
+        selected = DEFAULT
         if user_input is not None:
-            host, error = await connect(self.hass, user_input, HOSTS)
-            if not error:
+            selected = list(dict.fromkeys(user_input["sensors"]))
+            if not selected:
+                errors["base"] = "no_sensors"
+            elif error := await check(self.hass, data):
+                errors["base"] = error
+                self._connection = None
+            else:
+                self._abort_if_unique_id_configured()
                 return self.async_create_entry(
-                    title=NAME,
-                    data={"host": host, "token": user_input["token"].strip()},
-                    options={"sensors": user_input["sensors"]},
+                    title=NAME, data=data, options={"sensors": selected}
                 )
-            errors["base"] = error
         return self.async_show_form(
-            step_id="user", data_schema=schema(DEFAULT, True), errors=errors
+            step_id="user", data_schema=schema(selected), errors=errors
         )
 
     @staticmethod
@@ -73,22 +127,13 @@ class BrunataFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class Options(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
-        entry = self.config_entry
+        selected = self.config_entry.options.get("sensors", DEFAULT)
         errors = {}
         if user_input is not None:
-            token = user_input.get("token", "").strip() or entry.options.get(
-                "token", entry.data["token"]
-            )
-            _, error = await connect(
-                self.hass, dict(user_input, token=token), [entry.data["host"]]
-            )
-            if not error:
-                return self.async_create_entry(
-                    data={"sensors": user_input["sensors"], "token": token}
-                )
-            errors["base"] = error
+            selected = list(dict.fromkeys(user_input["sensors"]))
+            if selected:
+                return self.async_create_entry(data={"sensors": selected})
+            errors["base"] = "no_sensors"
         return self.async_show_form(
-            step_id="init",
-            data_schema=schema(entry.options.get("sensors", DEFAULT), False),
-            errors=errors,
+            step_id="init", data_schema=schema(selected), errors=errors
         )

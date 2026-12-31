@@ -133,7 +133,7 @@ class Dashboard(AioHTTPTestCase):
         error = status["sync_error"]
         self.assertTrue(error)
         self.assertNotIn("secret", error)
-        service.log("MQTT")
+        service.log("Gerät nicht erreichbar")
         self.assertEqual((await self.post("tariff", tariff=TARIFF))["sync_error"], error)
         with patch("app.portal.fetch", return_value={("2026-01", False): 100}):
             await service.sync("test", LOGIN)
@@ -201,14 +201,13 @@ class Dashboard(AioHTTPTestCase):
         await self.post("save", **LOGIN)
         self.save({("2025-01", False): 999, ("2025-02", True): 90})
         self.service.log("fixture")
-        await self.post("output", output="device")
-        await self.post("pair")
+        self.service.db.put(device_token="A" * 32)
         await self.post("reset", expected=400)
         await self.post("delete")
         reset = await self.post("reset")
-        self.assertFalse(reset["paired"])
+        self.assertEqual(reset["device_state"], "idle")
         self.assertEqual(reset["errors"], [])
-        self.assertEqual(reset["output"], "local")
+        self.assertEqual(reset["setup"], "login")
         self.assertEqual(reset["forecast_kwh"], {})
         new_login = dict(LOGIN, email="second@example.org")
         await self.post("save", **new_login)
@@ -229,10 +228,10 @@ class Dashboard(AioHTTPTestCase):
         self.save({("2026-01", False): 100})
         self.assertTrue((await self.status()).get("can_reset"))
         self.assertNotIn("can_reset", self.service.payload())
-        await self.post("output", output="device")
-        paired = await self.post("pair")
+        key = "a" * 32
+        self.service.db.put(device_token=key)
         response = await self.client.get(
-            "/device/v1", headers={"Authorization": "Bearer " + paired["pairing_code"]}
+            "/device/v1", headers={"Authorization": "Bearer " + key}
         )
         self.assertEqual(response.status, 200)
         self.assertNotIn("can_reset", await response.json())

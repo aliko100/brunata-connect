@@ -90,7 +90,7 @@ h1,h2 {font-weight:var(--weight-title); line-height:var(--leading-title)}
 h1 {font-size:var(--text-heading); letter-spacing:-.02em}
 h2 {font-size:var(--text-title)}
 p, .summary dt, .summary dd+dd {color:var(--secondary); font-size:var(--text-sm)}
-p {max-width:68ch}
+p {max-width:68ch; text-wrap:pretty}
 h1+p,h2+p,p+p {margin-top:var(--space-1)}
 a,.link {color:var(--accent); text-underline-offset:.2em}
 button,input,select {font:inherit; min-width:0; max-width:100%; min-height:44px; border-radius:var(--radius-control); box-shadow:var(--shadow)}
@@ -142,7 +142,7 @@ button:enabled:active {filter:brightness(.85)}
 #notice p {flex:1 1 16rem; color:var(--text)}
 #notice.error {background:var(--error-surface)}
 #empty {padding-block:var(--space-6)}
-#empty button,#devicePanel,#codeBox {margin-top:var(--space-4)}
+#empty button {margin-top:var(--space-4)}
 .summary {
   display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));
@@ -156,7 +156,7 @@ button:enabled:active {filter:brightness(.85)}
 }
 #month {color:var(--accent)}
 #missing {margin-bottom:var(--space-4)}
-#chart,.sync,.setting,#settings details {border-top:var(--divider); padding-block:var(--space-5)}
+#chart,.sync,.setting,#errorLog {border-top:var(--divider); padding-block:var(--space-5)}
 #chart {background:var(--surface); padding-bottom:var(--space-2)}
 #forecast {margin-bottom:var(--space-5)}
 .sync {margin-top:var(--space-2)}
@@ -171,9 +171,19 @@ label,.fields {width:100%; font-size:var(--text-sm); font-weight:var(--weight-la
 .fields {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr)); gap:var(--space-3)}
 .actions {justify-content:start}
 #pwHint {margin-top:calc(-1 * var(--space-2))}
-#devicePanel {font-size:var(--text-sm)}
-#devicePanel li {margin-bottom:var(--space-2)}
-#code {font-family:monospace; margin-bottom:var(--space-2)}
+#step {color:var(--secondary); font-size:var(--text-sm)}
+body:has(#step:not([hidden])) header .wrap {min-height:64px; padding-block:var(--space-3)}
+main.wizard {max-width:36rem}
+.wizard .setting {grid-template-columns:minmax(0,1fr); gap:var(--space-4); border:0; padding:0}
+.wizard #settings h1 {margin-bottom:var(--space-2)}
+.wizard .setting h2 {display:none}
+.wizard .setting p, #importStatus {font-size:var(--text-base)}
+#devicePanel {font-size:var(--text-sm); display:grid; gap:var(--space-4)}
+#devicePanel a {display:inline-flex; align-items:center; min-height:44px; font-weight:var(--weight-action)}
+#installLinks {column-gap:var(--space-4); row-gap:0}
+#integrations {background:var(--accent); color:var(--surface); padding:var(--space-2) var(--space-4); border:1px solid transparent; border-radius:var(--radius-control)}
+#importResult {color:var(--text)}
+#importPanel .actions {margin-top:var(--space-5)}
 summary {min-height:44px; padding-block:var(--space-3)}
 /* Lange Beträge erhalten auch bei maximaler Seitenbreite zwei Spalten. */
 .summary.wide {grid-template-columns:repeat(2,minmax(0,1fr))}

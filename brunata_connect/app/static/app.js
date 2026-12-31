@@ -73,7 +73,6 @@ function navigate(settings, focus) {
   el('openErrors').hidden = settings || !(state?.sync_error || state?.blocked)
   el('overviewNav').setAttribute('aria-current', settings ? 'false' : 'page')
   el('settingsNav').setAttribute('aria-current', settings ? 'page' : 'false')
-  if (!settings) hideCode()
   chart()
   window.scrollTo(0, 0)
   if (focus) el(focus).focus()
@@ -86,7 +85,12 @@ el('openErrors').onclick = () => {
   el('errorLog').open = true
   navigate(true, 'errorHeading')
 }
-el('openOutput').onclick = () => navigate(true, 'output')
+function deviceTarget() {
+  if (!el('integrations').hidden) return 'integrations'
+  if (el('discover').hidden || el('discover').disabled) return 'deviceState'
+  return 'discover'
+}
+el('openDevice').onclick = () => navigate(true, deviceTarget())
 el('retry').onclick = () => request()
 
 function renderReport(s) {
@@ -123,37 +127,90 @@ function renderReport(s) {
     'Jahresprognose ' + d.year + ' · ' + energy(d.forecast_year))
 }
 
+function syncSummary(result) {
+  const changes = []
+  if (result.new.length) changes.push(result.new.length === 1 ?
+    'Neu für ' + month(result.new[0]) : result.new.length + ' neue Monatswerte')
+  if (result.corrected.length) changes.push(result.corrected.length === 1 ?
+    month(result.corrected[0]) + ' korrigiert' : result.corrected.length + ' Monatswerte korrigiert')
+  return changes.join(' · ') || 'Monatswerte unverändert'
+}
+
 function renderDevice(s) {
-  el('devicePanel').hidden = s.output !== 'device'
-  show('deviceState', s.device_connected ? 'Gerät verbunden. Sensoren lassen sich unter Geräte & Dienste konfigurieren.' :
-    s.paired ? 'Verbindungscode erstellt. Keine aktuelle Verbindung.' : 'Bereit zum Verbinden')
-  if (s.pairing_code) {
-    el('code').value = s.pairing_code
-    el('codeBox').hidden = false
-    show('copyCode','Kopieren')
+  const status = s.device_state
+  const linked = status === 'ready' || status === 'connected'
+  el('install').hidden = el('discover').hidden = !s.last || linked || status === 'connecting'
+  el('integrations').hidden = !linked
+  const help = el('deviceHelp')
+  help.hidden = status !== 'ready'
+  if (help.hidden) help.open = false
+  const links = el('installLinks')
+  const container = help.hidden ? el('install') : help
+  if (links.parentElement !== container) container.append(links)
+  el('finishSetup').hidden = s.setup !== 'sensors'
+  const messages = {
+    idle:s.last ? '' : 'Nach dem ersten Import kannst du die Sensoren einrichten.',
+    connecting:'Die App stellt die Verbindung zu Home Assistant her …',
+    ready:'Öffne „Geräte & Dienste“. Richte BRUNATA Connect unter „Entdeckt“ ein und wähle deine Sensoren.',
+    connected:'Home Assistant ist verbunden. Über „Konfigurieren“ bei BRUNATA Connect kannst du die Sensoren ändern.',
+    error:'Home Assistant konnte die Verbindung nicht herstellen. Prüfe, ob die Integration installiert ist, und versuche es erneut.'
   }
-  if (s.output !== 'device' || s.device_connected || el('settings').hidden) hideCode()
-  const output = {
-    local:'Nur in der App',
-    device:s.device_connected ? 'Gerät verbunden' : 'Gerät nicht verbunden',
-    mqtt:!s.mqtt ? 'MQTT offline' : s.data && !s.published ? 'MQTT · Übertragung ausstehend' : 'MQTT online'
+  show('deviceState', status === 'idle' && s.busy ?
+    'Du kannst die Verbindung nach dem Abruf starten.' : messages[status])
+  el('deviceState').classList.toggle('error', status === 'error')
+  show('discover', status === 'error' ? 'Erneut verbinden' : 'Verbindung starten')
+  el('openDevice').hidden = !s.last
+  show('openDevice', status === 'connected' ? 'Sensoren verwalten' : 'Sensoren einrichten')
+  show('importResult', s.setup === 'sensors' && s.data ?
+    'Verlauf importiert. Letzter Messwert im ' + month(s.data.last_month_period) + ' · ' + energy(s.data.last_month) : '')
+}
+
+let editingLogin = false
+function renderSetup(s, prev, action) {
+  if (s.setup !== 'import' || action === 'setup' || s.busy) editingLogin = false
+  const stage = editingLogin ? 'login' : s.setup
+  const wizard = stage !== 'done'
+  const sensors = stage === 'sensors'
+  el('step').hidden = !wizard
+  show('step', sensors ? 'Schritt 2 von 2' : 'Schritt 1 von 2')
+  document.querySelector('nav').hidden = wizard
+  document.querySelector('main').classList.toggle('wizard', wizard)
+  for (const section of document.querySelectorAll('#settings > .setting, #errorLog')) {
+    section.hidden = wizard && !(stage === 'login' && section.id === 'access' ||
+      sensors && section.id === 'sensors')
   }
-  const offline = s.output === 'mqtt' && !s.mqtt
-  el('openOutput').hidden = !offline
-  show('mqtt', offline && s.data ? 'MQTT offline. Deine Daten bleiben lokal verfügbar.' : output[s.output])
+  show('settingsTitle', {
+    login:'Portalzugang einrichten', import:'Verlauf importieren',
+    sensors:'Sensoren für Home Assistant', done:'Einstellungen'
+  }[stage])
+  el('importPanel').hidden = stage !== 'import'
+  el('retryImport').hidden = el('editLogin').hidden = s.busy
+  show('importStatus', s.busy ? 'Deine Monatswerte werden geladen. Das kann einige Minuten dauern.' :
+    s.sync_error || 'Der Import wurde unterbrochen. Versuche es erneut.')
+  el('importStatus').classList.toggle('error', !s.busy)
+  el('loginIntro').hidden = !wizard
+  el('loginSettings').hidden = el('test').hidden = wizard
+  show('save', wizard ? 'Anmelden und importieren' : 'Speichern')
+  el('delete').hidden = wizard || !s.email
+  if (!prev || prev.setup !== s.setup || ['reset', 'edit', 'setup'].includes(action)) {
+    const focus = action === 'edit' ? 'email' : s.blocked && wizard ? 'password' :
+      !prev ? null : wizard ? 'settingsTitle' : 'reportTitle'
+    navigate(wizard || (!s.email && !s.data), focus)
+  }
 }
 
 function passwordPolicy() {
-  const keep = state?.email && state.email === el('email').value.trim()
+  const keep = state?.setup === 'done' && state.email && state.email === el('email').value.trim()
   el('password').required = !keep
   el('pwHint').hidden = !keep
 }
 el('email').oninput = passwordPolicy
 
 function updateButtons() {
-  for (const button of document.querySelectorAll('form button, #pair, #manual, #history')) {
+  for (const button of document.querySelectorAll('form button, #discover, #retryImport, #editLogin, #finishSetup, #manual, #history')) {
     button.disabled = !state || state.busy || writing
   }
+  for (const id of ['email', 'password']) el(id).readOnly = state?.setup !== 'done' && writing
   el('manual').hidden = !state?.email || !state?.data || state.needs_repair
   el('history').hidden = !state?.email
 }
@@ -219,8 +276,7 @@ function render(s, action, edited) {
   state = s
   el('overviewNav').disabled = el('settingsNav').disabled = false
   const date = displayDate(s.settings.zone)
-  if (init || (action === 'output' && !edited)) el('output').value = s.output
-  if (init || ['delete','save'].includes(action)) {
+  if (init || prev.setup !== s.setup || ['delete','save','setup'].includes(action)) {
     if (!edited) {
       el('email').value = s.email
       el('password').value = ''
@@ -237,15 +293,18 @@ function render(s, action, edited) {
     updateTariff(prev?.tariff, s.tariff, init || action === 'tariff')
   }
   el('removePrice').hidden = !s.tariff
-  el('delete').hidden = !s.email
   el('reset').hidden = !s.can_reset
-  show('settingsTitle', !s.email && !s.data ? 'BRUNATA einrichten' : 'Einstellungen')
-  const previousSuccess = s.sync_error || s.blocked
-  const label = previousSuccess ? 'Letzter erfolgreicher Abruf ' : 'Letzter Abruf '
+  const failed = s.sync_error || s.blocked
+  const label = failed ? 'Letzter erfolgreicher Abruf ' : 'Letzter Abruf '
   show('last', s.last ? label + date(s.last) : 'Noch kein erfolgreicher Abruf')
-  el('openErrors').hidden = !previousSuccess || !el('settings').hidden
-  show('next', s.next ? 'Nächster Abruf ' + date(s.next, true) :
+  el('openErrors').hidden = !failed || !el('settings').hidden
+  const reason = {regular:'Monatsabruf', check:'Kontrolle auf fehlende Werte', retry:'Wiederholung'}
+  show('next', s.next ? reason[s.next_reason] + ' am ' + date(s.next, true) :
     s.blocked ? 'Automatik gesperrt' : !s.email ? 'Kein Portalzugang' : 'Automatik deaktiviert')
+  show('syncResult', s.sync_result ? 'Beim letzten erfolgreichen Abruf · ' + syncSummary(s.sync_result) : '')
+  const gaps = s.missing_months.filter(m => m !== s.target)
+  show('gaps', !gaps.length ? '' : 'Frühere Lücken · ' + gaps.slice(0, 3).map(month).join(', ') +
+    (gaps.length > 3 ? ' und ' + (gaps.length - 3) + ' weitere' : ''))
   const alerts = []
   if (s.busy) alerts.push('Portal wird gelesen …')
   if (s.sync_error && !s.blocked) alerts.push(s.sync_error)
@@ -253,10 +312,12 @@ function render(s, action, edited) {
   if (s.needs_repair) alerts.push('Monatskorrektur ausstehend. Bitte Verlauf importieren.')
   if (!s.email && s.data) alerts.push('Zugang fehlt. Der gespeicherte Verlauf bleibt verfügbar.')
   if (prev?.busy && !s.busy && !testing && !alerts.length) alerts.push(s.message)
-  show('message', alerts.join(' '))
+  show('message', s.setup === 'done' ? alerts.join(' ') : s.blocked ?
+    'Anmeldung fehlgeschlagen. Prüfe deinen Benutzernamen und dein Passwort.' : '')
   el('notice').classList.toggle('error', !!(s.sync_error || s.blocked || s.needs_repair))
-  el('fixLogin').hidden = !(s.blocked || (!s.email && s.data))
+  el('fixLogin').hidden = s.setup !== 'done' || !(s.blocked || (!s.email && s.data))
   el('retry').hidden = true
+  if (action === 'setup' || action === 'reset') feedback('portal', '')
   if (testing) {
     feedback('portal', s.message)
     testing = s.busy
@@ -272,8 +333,8 @@ function render(s, action, edited) {
   renderReport(s)
   renderDevice(s)
   updateButtons()
-  if (init) navigate(!s.email && !s.data)
-  else if (JSON.stringify([prev.data,prev.forecast_kwh,prev.target]) !==
+  renderSetup(s, prev, action)
+  if (!init && prev.setup === s.setup && JSON.stringify([prev.data,prev.forecast_kwh,prev.target]) !==
            JSON.stringify([s.data,s.forecast_kwh,s.target])) chart()
 }
 
@@ -304,9 +365,8 @@ async function request(action, fields = {}, form) {
   pendingRead = action ? null : controller
   writing = !!action
   updateButtons()
-  const changed = ['save', 'schedule', 'tariff', 'output', 'delete'].includes(action)
+  const changed = ['save', 'schedule', 'tariff', 'delete'].includes(action)
     ? watchDraft(form) : () => false
-  let firstImport = false
   const timeout = setTimeout(() => controller.abort('timeout'), 20000)
   try {
     const options = action ? {
@@ -335,9 +395,8 @@ async function request(action, fields = {}, form) {
       el('password').value = ''
     }
     render(s, action, edited)
-    firstImport = action === 'save' && !s.data && !edited
-    if (form && action !== 'test') {
-      const confirmations = {save:'Zugangsdaten gespeichert.', output:'Ausgabe gespeichert.', pair:''}
+    if (form && ['save','delete','schedule','tariff'].includes(action)) {
+      const confirmations = {save:'Zugangsdaten gespeichert.'}
       const confirmation = confirmations[action] ?? s.message
       const draft = edited ? ' Neuere Änderungen sind noch nicht gespeichert.' : ''
       feedback(form, confirmation + draft)
@@ -355,48 +414,27 @@ async function request(action, fields = {}, form) {
       pendingRead = null
       writing = false
       updateButtons()
-      if (firstImport) navigate(false, 'history')
-      poll = setTimeout(() => request(), state?.busy ? 1200 : 30000)
+      if (action === 'discover' && !el('settings').hidden) {
+        el(deviceTarget()).focus()
+      }
+      if (action === 'history' && state.setup === 'import') {
+        el('importStatus').focus()
+      }
+      poll = setTimeout(() => request(), state?.busy || state?.device_state === 'connecting' ? 1200 : 30000)
     }
   }
 }
-function hideCode() {
-  el('code').value = ''
-  el('codeBox').hidden = true
+el('discover').onclick = () => request('discover', {}, 'devicePanel')
+el('finishSetup').onclick = () => request('finish_setup', {}, 'devicePanel')
+el('retryImport').onclick = () => request('history', {}, 'importPanel')
+el('editLogin').onclick = () => {
+  editingLogin = true
+  renderSetup(state, state, 'edit')
 }
-el('hideCode').onclick = hideCode
-el('copyCode').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(el('code').value)
-    show('copyCode', 'Kopiert')
-  } catch {
-    el('code').select()
-    show('copyCode', 'Bitte manuell kopieren')
-  }
-}
-
-el('outputForm').onsubmit = e => {
-  e.preventDefault()
-  const output = el('output').value
-  if (state.output === 'mqtt' && output !== 'mqtt') {
-    const warning = 'Die bestehenden MQTT-Sensoren werden nicht mehr aktualisiert. ' +
-      'Gespeicherte Broker-Nachrichten bleiben bestehen. Fortfahren?'
-    if (!confirm(warning)) return
-  }
-  if (state.output === 'device' && state.paired && output !== 'device') {
-    if (!confirm('Die Geräteverbindung wird getrennt und der Code ungültig. Fortfahren?')) return
-  }
-  request('output', {output}, 'outputForm')
-}
-el('pair').onclick = () => {
-  const warning = 'Der alte Code wird ungültig. Die Integration muss erneut verbunden werden. Fortfahren?'
-  if (state.paired && !confirm(warning)) return
-  request('pair', {}, 'devicePanel')
-}
-
 el('portal').onsubmit = e => {
   e.preventDefault()
-  request(e.submitter?.id || 'save', {email:el('email').value,password:el('password').value}, 'portal')
+  const action = state.setup === 'done' ? e.submitter?.id || 'save' : 'setup'
+  request(action, {email:el('email').value,password:el('password').value}, 'portal')
 }
 function clearValidation(form) {
   for (const field of form.querySelectorAll('[aria-invalid]')) {

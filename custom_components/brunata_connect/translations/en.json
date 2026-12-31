@@ -1,38 +1,78 @@
 {
   "config": {
+    "flow_title": "Heating consumption",
     "step": {
       "user": {
         "title": "BRUNATA Connect",
-        "description": "Create a code in the app under Gerät & Sensoren.",
+        "description": "Which sensors would you like to use in Home Assistant?",
         "data": {
-          "token": "Pairing code",
           "sensors": "Sensors"
         }
       }
     },
     "error": {
       "no_sensors": "Select at least one sensor.",
-      "invalid_auth": "Check pairing code and output mode.",
-      "cannot_connect": "Start the BRUNATA Connect app on this system."
+      "cannot_connect": "Start the BRUNATA Connect app and try again.",
+      "invalid_auth": "Reconnect the BRUNATA Connect app to Home Assistant."
     },
     "abort": {
-      "already_configured": "Already configured."
+      "already_configured": "This device is already set up. Select Configure to change its sensors.",
+      "no_app": "Open the BRUNATA Connect app and connect it to Home Assistant. Only one instance of the app can be running.",
+      "invalid_discovery": "Could not verify the app.",
+      "reconnected": "The app is connected again. Your selection has been saved.",
+      "cannot_connect": "Start the BRUNATA Connect app and try again.",
+      "invalid_auth": "Reconnect the BRUNATA Connect app to Home Assistant."
     }
   },
   "options": {
     "step": {
       "init": {
-        "description": "Leave the code blank to keep it.",
+        "description": "Deselected sensors will be removed from the device.",
         "data": {
-          "token": "Pairing code",
           "sensors": "Sensors"
         }
       }
     },
     "error": {
-      "no_sensors": "Select at least one sensor.",
-      "invalid_auth": "Check pairing code and output mode.",
-      "cannot_connect": "Start the BRUNATA Connect app on this system."
+      "no_sensors": "Select at least one sensor."
+    }
+  },
+  "selector": {
+    "sensors": {
+      "options": {
+        "last_month": "Heating consumption in the last billing month",
+        "year_to_date": "Heating consumption year to date",
+        "prior_year_same_period": "Heating consumption in the same period last year",
+        "change_percent": "Change from the same period last year",
+        "forecast_year": "Annual forecast",
+        "last_month_period": "Last consumption month",
+        "sync_at": "Last successful update"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_month": {
+        "name": "Heating consumption in the last billing month"
+      },
+      "year_to_date": {
+        "name": "Heating consumption year to date"
+      },
+      "prior_year_same_period": {
+        "name": "Heating consumption in the same period last year"
+      },
+      "change_percent": {
+        "name": "Change from the same period last year"
+      },
+      "forecast_year": {
+        "name": "Annual forecast"
+      },
+      "last_month_period": {
+        "name": "Last consumption month"
+      },
+      "sync_at": {
+        "name": "Last successful update"
+      }
     }
   }
 }

@@ -1,38 +1,78 @@
 {
   "config": {
+    "flow_title": "Heizverbrauch",
     "step": {
       "user": {
         "title": "BRUNATA Connect",
-        "description": "Erstelle den Code in der App unter Gerät & Sensoren.",
+        "description": "Welche Sensoren möchtest du in Home Assistant nutzen?",
         "data": {
-          "token": "Verbindungscode",
           "sensors": "Sensoren"
         }
       }
     },
     "error": {
       "no_sensors": "Wähle mindestens einen Sensor.",
-      "invalid_auth": "Verbindungscode und Ausgabe in der App prüfen.",
-      "cannot_connect": "BRUNATA Connect auf diesem System starten."
+      "cannot_connect": "Starte die App BRUNATA Connect und versuche es erneut.",
+      "invalid_auth": "Verbinde die App BRUNATA Connect erneut mit Home Assistant."
     },
     "abort": {
-      "already_configured": "Dieses Gerät ist bereits eingerichtet."
+      "already_configured": "Das Gerät ist bereits eingerichtet. Unter „Konfigurieren“ kannst du die Sensoren ändern.",
+      "no_app": "Öffne die App BRUNATA Connect und verbinde sie mit Home Assistant. Es darf nur eine Instanz der App laufen.",
+      "invalid_discovery": "Die App konnte nicht bestätigt werden.",
+      "reconnected": "Die App ist wieder verbunden. Deine Sensoren bleiben erhalten.",
+      "cannot_connect": "Starte die App BRUNATA Connect und versuche es erneut.",
+      "invalid_auth": "Verbinde die App BRUNATA Connect erneut mit Home Assistant."
     }
   },
   "options": {
     "step": {
       "init": {
-        "description": "Lass den Code leer, um ihn beizubehalten.",
+        "description": "Abgewählte Sensoren werden vom Gerät entfernt.",
         "data": {
-          "token": "Verbindungscode",
           "sensors": "Sensoren"
         }
       }
     },
     "error": {
-      "no_sensors": "Wähle mindestens einen Sensor.",
-      "invalid_auth": "Verbindungscode und Ausgabe in der App prüfen.",
-      "cannot_connect": "BRUNATA Connect auf diesem System starten."
+      "no_sensors": "Wähle mindestens einen Sensor."
+    }
+  },
+  "selector": {
+    "sensors": {
+      "options": {
+        "last_month": "Heizverbrauch im letzten Abrechnungsmonat",
+        "year_to_date": "Heizverbrauch seit Jahresbeginn",
+        "prior_year_same_period": "Heizverbrauch im Vorjahreszeitraum",
+        "change_percent": "Änderung zum Vorjahreszeitraum",
+        "forecast_year": "Jahresprognose",
+        "last_month_period": "Letzter Verbrauchsmonat",
+        "sync_at": "Letzter erfolgreicher Abruf"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_month": {
+        "name": "Heizverbrauch im letzten Abrechnungsmonat"
+      },
+      "year_to_date": {
+        "name": "Heizverbrauch seit Jahresbeginn"
+      },
+      "prior_year_same_period": {
+        "name": "Heizverbrauch im Vorjahreszeitraum"
+      },
+      "change_percent": {
+        "name": "Änderung zum Vorjahreszeitraum"
+      },
+      "forecast_year": {
+        "name": "Jahresprognose"
+      },
+      "last_month_period": {
+        "name": "Letzter Verbrauchsmonat"
+      },
+      "sync_at": {
+        "name": "Letzter erfolgreicher Abruf"
+      }
     }
   }
 }
