@@ -1,5 +1,22 @@
 # Änderungen
 
+## 0.2.1 – Testversion
+
+- Die Verbrauchsübersicht zeigt den letzten gemessenen Monat, die Summe seit Januar, den Vergleich zum selben Vorjahreszeitraum und den Zeitpunkt des letzten erfolgreichen Abrufs. Fehlende Monate und Abruffehler bleiben sichtbar.
+- Optionaler Heiztarif aus Arbeitspreis und monatlichem Grundpreis. Die App schätzt damit Monats- und bisherige Jahreskosten. Bei Lücken entfällt die Jahresschätzung. Preise und Kosten bleiben in der App.
+- Interaktiver Monatsvergleich mit eigener Jahreswahl, gemeinsamer kWh-Achse, Vorjahr, markierten Prognosen und einer aufklappbaren Tabelle. Tastatur, Maus und Touch werden unterstützt.
+- Eigene Ansicht für Einrichtung und Einstellungen. Die automatische Darstellung übernimmt ein zugängliches Home-Assistant-Farbschema oder die Systemeinstellung. Hell und dunkel sind auch direkt wählbar.
+- Hintergrundabfragen erhalten Eingaben und Fokus. Verbindungsfehler bieten einen erneuten Leseversuch. Ein fehlgeschlagener Test eines anderen Zugangs sperrt den gespeicherten Zugang nicht.
+- Ein in einem zweiten Fenster geänderter Tarif aktualisiert die Kostenschätzung und unberührte Eingabefelder. Offene Entwürfe bleiben auch nach einem Eingabefehler mit Hinweis erhalten.
+- Die App zeigt Zeiten mit dem Zusatz UTC an, wenn der Browser die geplante Zeitzone nicht kennt. Der Zeitplan bleibt erhalten.
+- Auch eine teilweise eingerichtete App lässt sich ohne gespeicherten Zugang zurücksetzen. Nach Reset, neuem Import und Neustart bleiben die neuen Messwerte sichtbar.
+- Beim Wechsel von MQTT zu einer anderen Ausgabe sowie beim Reset stoppt die App den bisherigen Sendeauftrag. Bereits an den MQTT-Client übergebene Nachrichten können noch zugestellt werden.
+
+## 0.2.0 – lokaler Vorgängerstand
+
+- Neue Installationen starten mit lokaler Ausgabe. Vorhandene Installationen mit einem gespeicherten Abruf behalten beim Umstieg die MQTT-Ausgabe.
+- Optionale Geräteintegration mit Verbindungscode und wählbaren Home-Assistant-Sensoren. App und Integration haben eigene Versionsnummern.
+
 ## 0.1.3
 
 - Korrektur der um einen Monat verschobenen Werte. Die beschriftete Monatsachse hat Vorrang. Zeitstempel werden in Europe/Berlin ausgewertet.

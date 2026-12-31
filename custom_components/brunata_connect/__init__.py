@@ -1,0 +1,75 @@
+"""Local read-only connection to the BRUNATA Connect Supervisor app."""
+
+import logging
+from datetime import timedelta
+
+from aiohttp import ClientError, ClientTimeout
+from homeassistant.const import Platform
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+DOMAIN = "brunata_connect"
+NAME = "BRUNATA Connect"
+HOSTS = ("380910bd-brunata-connect", "local-brunata-connect")
+SENSORS = {
+    "last_month": "Heizung letzter Abrechnungsmonat",
+    "year_to_date": "Heizung Abrechnungsjahr",
+    "prior_year_same_period": "Vorjahreszeitraum",
+    "change_percent": "Änderung zum Vorjahr",
+    "forecast_year": "Jahresprognose",
+    "last_month_period": "Letzter Verbrauchsmonat",
+    "sync_at": "Letzte Synchronisierung",
+}
+DEFAULT = ["last_month", "year_to_date"]
+
+
+async def read(hass, token, host):
+    if host not in HOSTS:
+        raise UpdateFailed("Unbekannte App")
+    try:
+        async with async_get_clientsession(hass).get(
+            f"http://{host}:8099/device/v1",
+            headers={"Authorization": "Bearer " + token},
+            allow_redirects=False,
+            timeout=ClientTimeout(total=8),
+        ) as response:
+            if response.status == 401:
+                raise PermissionError
+            if response.status != 200:
+                raise UpdateFailed("App nicht erreichbar")
+            data = await response.json()
+            if not isinstance(data, dict) or not SENSORS.keys() <= data.keys():
+                raise UpdateFailed("Unerwartetes Datenformat")
+            return data
+    except (TimeoutError, ClientError, ValueError) as err:
+        raise UpdateFailed("App nicht erreichbar") from err
+
+
+async def async_setup_entry(hass, entry):
+    async def refresh():
+        try:
+            return await read(
+                hass,
+                entry.options.get("token", entry.data["token"]),
+                entry.data["host"],
+            )
+        except PermissionError as err:
+            raise UpdateFailed("Verbindungscode unter Konfigurieren erneuern") from err
+
+    coordinator = DataUpdateCoordinator(
+        hass,
+        logging.getLogger(__name__),
+        config_entry=entry,
+        name=NAME,
+        update_interval=timedelta(seconds=60),
+        update_method=refresh,
+        always_update=False,
+    )
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+    return True
+
+
+async def async_unload_entry(hass, entry):
+    return await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])

@@ -1,0 +1,38 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BRUNATA Connect",
+        "description": "Erstelle den Code in der App unter Gerät & Sensoren.",
+        "data": {
+          "token": "Verbindungscode",
+          "sensors": "Sensoren"
+        }
+      }
+    },
+    "error": {
+      "no_sensors": "Wähle mindestens einen Sensor.",
+      "invalid_auth": "Verbindungscode und Ausgabe in der App prüfen.",
+      "cannot_connect": "BRUNATA Connect auf diesem System starten."
+    },
+    "abort": {
+      "already_configured": "Dieses Gerät ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "Lass den Code leer, um ihn beizubehalten.",
+        "data": {
+          "token": "Verbindungscode",
+          "sensors": "Sensoren"
+        }
+      }
+    },
+    "error": {
+      "no_sensors": "Wähle mindestens einen Sensor.",
+      "invalid_auth": "Verbindungscode und Ausgabe in der App prüfen.",
+      "cannot_connect": "BRUNATA Connect auf diesem System starten."
+    }
+  }
+}

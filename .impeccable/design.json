@@ -1,0 +1,715 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-31T02:14:48Z",
+  "title": "Design System: BRUNATA Connect",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Akzent · hell",
+        "canonical": "#007482",
+        "tonalRamp": [
+          "oklch(15% 0.0133 209.4)",
+          "oklch(26% 0.0398 209.4)",
+          "oklch(38% 0.0663 209.4)",
+          "oklch(49% 0.0883 209.4)",
+          "oklch(61% 0.0883 209.4)",
+          "oklch(72% 0.0663 209.4)",
+          "oklch(84% 0.0353 209.4)",
+          "oklch(95% 0.0088 209.4)"
+        ]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Nebentext · hell",
+        "canonical": "#4e6574",
+        "tonalRamp": [
+          "oklch(15% 0.0055 237.1)",
+          "oklch(26% 0.0165 237.1)",
+          "oklch(38% 0.0274 237.1)",
+          "oklch(49% 0.0366 237.1)",
+          "oklch(61% 0.0366 237.1)",
+          "oklch(72% 0.0274 237.1)",
+          "oklch(84% 0.0146 237.1)",
+          "oklch(95% 0.0037 237.1)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Grundfläche · hell",
+        "canonical": "#fff",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Lesetext · hell",
+        "canonical": "#142f40",
+        "tonalRamp": [
+          "oklch(15% 0.0068 238.6)",
+          "oklch(26% 0.0204 238.6)",
+          "oklch(38% 0.0340 238.6)",
+          "oklch(49% 0.0453 238.6)",
+          "oklch(61% 0.0453 238.6)",
+          "oklch(72% 0.0340 238.6)",
+          "oklch(84% 0.0181 238.6)",
+          "oklch(95% 0.0045 238.6)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Beschriftung · hell",
+        "canonical": "#4e6574",
+        "tonalRamp": [
+          "oklch(15% 0.0055 237.1)",
+          "oklch(26% 0.0165 237.1)",
+          "oklch(38% 0.0274 237.1)",
+          "oklch(49% 0.0366 237.1)",
+          "oklch(61% 0.0366 237.1)",
+          "oklch(72% 0.0274 237.1)",
+          "oklch(84% 0.0146 237.1)",
+          "oklch(95% 0.0037 237.1)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Trenner · hell",
+        "canonical": "#d7e2e6",
+        "tonalRamp": [
+          "oklch(15% 0.0020 221.4)",
+          "oklch(26% 0.0059 221.4)",
+          "oklch(38% 0.0098 221.4)",
+          "oklch(49% 0.0131 221.4)",
+          "oklch(61% 0.0131 221.4)",
+          "oklch(72% 0.0098 221.4)",
+          "oklch(84% 0.0052 221.4)",
+          "oklch(95% 0.0013 221.4)"
+        ]
+      },
+      "control-border": {
+        "role": "neutral",
+        "displayName": "Feldrahmen · hell",
+        "canonical": "#77868b",
+        "tonalRamp": [
+          "oklch(15% 0.0029 219.8)",
+          "oklch(26% 0.0086 219.8)",
+          "oklch(38% 0.0143 219.8)",
+          "oklch(49% 0.0191 219.8)",
+          "oklch(61% 0.0191 219.8)",
+          "oklch(72% 0.0143 219.8)",
+          "oklch(84% 0.0076 219.8)",
+          "oklch(95% 0.0019 219.8)"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Tönung · hell",
+        "canonical": "#e1f3f3",
+        "tonalRamp": [
+          "oklch(15% 0.0028 196.8)",
+          "oklch(26% 0.0085 196.8)",
+          "oklch(38% 0.0142 196.8)",
+          "oklch(49% 0.0190 196.8)",
+          "oklch(61% 0.0190 196.8)",
+          "oklch(72% 0.0142 196.8)",
+          "oklch(84% 0.0076 196.8)",
+          "oklch(95% 0.0019 196.8)"
+        ]
+      },
+      "status-surface": {
+        "role": "neutral",
+        "displayName": "Hinweis · hell",
+        "canonical": "#e1f3f3",
+        "tonalRamp": [
+          "oklch(15% 0.0028 196.8)",
+          "oklch(26% 0.0085 196.8)",
+          "oklch(38% 0.0142 196.8)",
+          "oklch(49% 0.0190 196.8)",
+          "oklch(61% 0.0190 196.8)",
+          "oklch(72% 0.0142 196.8)",
+          "oklch(84% 0.0076 196.8)",
+          "oklch(95% 0.0019 196.8)"
+        ]
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Fehler · hell",
+        "canonical": "#a82733",
+        "tonalRamp": [
+          "oklch(15% 0.0247 21.3)",
+          "oklch(26% 0.0740 21.3)",
+          "oklch(38% 0.1233 21.3)",
+          "oklch(49% 0.1644 21.3)",
+          "oklch(61% 0.1644 21.3)",
+          "oklch(72% 0.1233 21.3)",
+          "oklch(84% 0.0658 21.3)",
+          "oklch(95% 0.0164 21.3)"
+        ]
+      },
+      "focus": {
+        "role": "neutral",
+        "displayName": "Tastaturfokus · hell",
+        "canonical": "#005fc3",
+        "tonalRamp": [
+          "oklch(15% 0.0261 256.5)",
+          "oklch(26% 0.0782 256.5)",
+          "oklch(38% 0.1304 256.5)",
+          "oklch(49% 0.1739 256.5)",
+          "oklch(61% 0.1739 256.5)",
+          "oklch(72% 0.1304 256.5)",
+          "oklch(84% 0.0695 256.5)",
+          "oklch(95% 0.0174 256.5)"
+        ]
+      },
+      "chart-actual": {
+        "role": "neutral",
+        "displayName": "Messung · hell",
+        "canonical": "#007482",
+        "tonalRamp": [
+          "oklch(15% 0.0133 209.4)",
+          "oklch(26% 0.0398 209.4)",
+          "oklch(38% 0.0663 209.4)",
+          "oklch(49% 0.0883 209.4)",
+          "oklch(61% 0.0883 209.4)",
+          "oklch(72% 0.0663 209.4)",
+          "oklch(84% 0.0353 209.4)",
+          "oklch(95% 0.0088 209.4)"
+        ]
+      },
+      "chart-prior": {
+        "role": "neutral",
+        "displayName": "Vorjahr · hell",
+        "canonical": "#718595",
+        "tonalRamp": [
+          "oklch(15% 0.0051 242.3)",
+          "oklch(26% 0.0152 242.3)",
+          "oklch(38% 0.0253 242.3)",
+          "oklch(49% 0.0337 242.3)",
+          "oklch(61% 0.0337 242.3)",
+          "oklch(72% 0.0253 242.3)",
+          "oklch(84% 0.0135 242.3)",
+          "oklch(95% 0.0034 242.3)"
+        ]
+      },
+      "chart-forecast": {
+        "role": "neutral",
+        "displayName": "Prognose · hell",
+        "canonical": "#99501a",
+        "tonalRamp": [
+          "oklch(15% 0.0175 52.3)",
+          "oklch(26% 0.0525 52.3)",
+          "oklch(38% 0.0875 52.3)",
+          "oklch(49% 0.1167 52.3)",
+          "oklch(61% 0.1167 52.3)",
+          "oklch(72% 0.0875 52.3)",
+          "oklch(84% 0.0467 52.3)",
+          "oklch(95% 0.0117 52.3)"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Akzent · dunkel",
+        "canonical": "#60dad5",
+        "tonalRamp": [
+          "oklch(15% 0.0164 191.5)",
+          "oklch(26% 0.0491 191.5)",
+          "oklch(38% 0.0818 191.5)",
+          "oklch(49% 0.1091 191.5)",
+          "oklch(61% 0.1091 191.5)",
+          "oklch(72% 0.0818 191.5)",
+          "oklch(84% 0.0436 191.5)",
+          "oklch(95% 0.0109 191.5)"
+        ]
+      },
+      "secondary-dark": {
+        "role": "secondary",
+        "displayName": "Nebentext · dunkel",
+        "canonical": "#afc4ce",
+        "tonalRamp": [
+          "oklch(15% 0.0040 228.0)",
+          "oklch(26% 0.0121 228.0)",
+          "oklch(38% 0.0202 228.0)",
+          "oklch(49% 0.0269 228.0)",
+          "oklch(61% 0.0269 228.0)",
+          "oklch(72% 0.0202 228.0)",
+          "oklch(84% 0.0108 228.0)",
+          "oklch(95% 0.0027 228.0)"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Grundfläche · dunkel",
+        "canonical": "#112126",
+        "tonalRamp": [
+          "oklch(15% 0.0035 219.8)",
+          "oklch(26% 0.0106 219.8)",
+          "oklch(38% 0.0177 219.8)",
+          "oklch(49% 0.0236 219.8)",
+          "oklch(61% 0.0236 219.8)",
+          "oklch(72% 0.0177 219.8)",
+          "oklch(84% 0.0094 219.8)",
+          "oklch(95% 0.0024 219.8)"
+        ]
+      },
+      "text-dark": {
+        "role": "neutral",
+        "displayName": "Lesetext · dunkel",
+        "canonical": "#eef6fa",
+        "tonalRamp": [
+          "oklch(15% 0.0015 228.9)",
+          "oklch(26% 0.0045 228.9)",
+          "oklch(38% 0.0076 228.9)",
+          "oklch(49% 0.0101 228.9)",
+          "oklch(61% 0.0101 228.9)",
+          "oklch(72% 0.0076 228.9)",
+          "oklch(84% 0.0040 228.9)",
+          "oklch(95% 0.0010 228.9)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Beschriftung · dunkel",
+        "canonical": "#afc4ce",
+        "tonalRamp": [
+          "oklch(15% 0.0040 228.0)",
+          "oklch(26% 0.0121 228.0)",
+          "oklch(38% 0.0202 228.0)",
+          "oklch(49% 0.0269 228.0)",
+          "oklch(61% 0.0269 228.0)",
+          "oklch(72% 0.0202 228.0)",
+          "oklch(84% 0.0108 228.0)",
+          "oklch(95% 0.0027 228.0)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Trenner · dunkel",
+        "canonical": "#34484f",
+        "tonalRamp": [
+          "oklch(15% 0.0042 221.5)",
+          "oklch(26% 0.0125 221.5)",
+          "oklch(38% 0.0208 221.5)",
+          "oklch(49% 0.0277 221.5)",
+          "oklch(61% 0.0277 221.5)",
+          "oklch(72% 0.0208 221.5)",
+          "oklch(84% 0.0111 221.5)",
+          "oklch(95% 0.0028 221.5)"
+        ]
+      },
+      "control-border-dark": {
+        "role": "neutral",
+        "displayName": "Feldrahmen · dunkel",
+        "canonical": "#93a5ae",
+        "tonalRamp": [
+          "oklch(15% 0.0036 229.2)",
+          "oklch(26% 0.0109 229.2)",
+          "oklch(38% 0.0181 229.2)",
+          "oklch(49% 0.0242 229.2)",
+          "oklch(61% 0.0242 229.2)",
+          "oklch(72% 0.0181 229.2)",
+          "oklch(84% 0.0097 229.2)",
+          "oklch(95% 0.0024 229.2)"
+        ]
+      },
+      "soft-dark": {
+        "role": "neutral",
+        "displayName": "Tönung · dunkel",
+        "canonical": "#1d4045",
+        "tonalRamp": [
+          "oklch(15% 0.0062 207.6)",
+          "oklch(26% 0.0186 207.6)",
+          "oklch(38% 0.0310 207.6)",
+          "oklch(49% 0.0413 207.6)",
+          "oklch(61% 0.0413 207.6)",
+          "oklch(72% 0.0310 207.6)",
+          "oklch(84% 0.0165 207.6)",
+          "oklch(95% 0.0041 207.6)"
+        ]
+      },
+      "status-surface-dark": {
+        "role": "neutral",
+        "displayName": "Hinweis · dunkel",
+        "canonical": "#1d4045",
+        "tonalRamp": [
+          "oklch(15% 0.0062 207.6)",
+          "oklch(26% 0.0186 207.6)",
+          "oklch(38% 0.0310 207.6)",
+          "oklch(49% 0.0413 207.6)",
+          "oklch(61% 0.0413 207.6)",
+          "oklch(72% 0.0310 207.6)",
+          "oklch(84% 0.0165 207.6)",
+          "oklch(95% 0.0041 207.6)"
+        ]
+      },
+      "danger-dark": {
+        "role": "neutral",
+        "displayName": "Fehler · dunkel",
+        "canonical": "#ffa2a2",
+        "tonalRamp": [
+          "oklch(15% 0.0166 19.8)",
+          "oklch(26% 0.0499 19.8)",
+          "oklch(38% 0.0832 19.8)",
+          "oklch(49% 0.1109 19.8)",
+          "oklch(61% 0.1109 19.8)",
+          "oklch(72% 0.0832 19.8)",
+          "oklch(84% 0.0444 19.8)",
+          "oklch(95% 0.0111 19.8)"
+        ]
+      },
+      "focus-dark": {
+        "role": "neutral",
+        "displayName": "Tastaturfokus · dunkel",
+        "canonical": "#96caff",
+        "tonalRamp": [
+          "oklch(15% 0.0139 249.5)",
+          "oklch(26% 0.0417 249.5)",
+          "oklch(38% 0.0696 249.5)",
+          "oklch(49% 0.0928 249.5)",
+          "oklch(61% 0.0928 249.5)",
+          "oklch(72% 0.0696 249.5)",
+          "oklch(84% 0.0371 249.5)",
+          "oklch(95% 0.0093 249.5)"
+        ]
+      },
+      "chart-actual-dark": {
+        "role": "neutral",
+        "displayName": "Messung · dunkel",
+        "canonical": "#60dad5",
+        "tonalRamp": [
+          "oklch(15% 0.0164 191.5)",
+          "oklch(26% 0.0491 191.5)",
+          "oklch(38% 0.0818 191.5)",
+          "oklch(49% 0.1091 191.5)",
+          "oklch(61% 0.1091 191.5)",
+          "oklch(72% 0.0818 191.5)",
+          "oklch(84% 0.0436 191.5)",
+          "oklch(95% 0.0109 191.5)"
+        ]
+      },
+      "chart-prior-dark": {
+        "role": "neutral",
+        "displayName": "Vorjahr · dunkel",
+        "canonical": "#94aabc",
+        "tonalRamp": [
+          "oklch(15% 0.0054 242.9)",
+          "oklch(26% 0.0162 242.9)",
+          "oklch(38% 0.0269 242.9)",
+          "oklch(49% 0.0359 242.9)",
+          "oklch(61% 0.0359 242.9)",
+          "oklch(72% 0.0269 242.9)",
+          "oklch(84% 0.0144 242.9)",
+          "oklch(95% 0.0036 242.9)"
+        ]
+      },
+      "chart-forecast-dark": {
+        "role": "neutral",
+        "displayName": "Prognose · dunkel",
+        "canonical": "#ffb584",
+        "tonalRamp": [
+          "oklch(15% 0.0161 54.2)",
+          "oklch(26% 0.0484 54.2)",
+          "oklch(38% 0.0806 54.2)",
+          "oklch(49% 0.1075 54.2)",
+          "oklch(61% 0.1075 54.2)",
+          "oklch(72% 0.0806 54.2)",
+          "oklch(84% 0.0430 54.2)",
+          "oklch(95% 0.0107 54.2)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "amount": {
+        "displayName": "Kennzahl",
+        "purpose": "Werte der Übersicht."
+      },
+      "heading": {
+        "displayName": "Seitentitel",
+        "purpose": "Aktuelle Ansicht."
+      },
+      "title": {
+        "displayName": "Abschnitt",
+        "purpose": "Titel im Bericht und in den Einstellungen."
+      },
+      "body": {
+        "displayName": "Grundschrift",
+        "purpose": "Allgemeine Leseschrift."
+      },
+      "hint": {
+        "displayName": "Hinweis",
+        "purpose": "Erläuterungen und Legende."
+      },
+      "label": {
+        "displayName": "Feld",
+        "purpose": "Beschriftung über der Eingabe."
+      },
+      "action": {
+        "displayName": "Aktion",
+        "purpose": "Schaltflächen und aufklappbare Bereiche."
+      },
+      "month": {
+        "displayName": "Monat",
+        "purpose": "Monatskürzel im Diagramm."
+      },
+      "month-selected": {
+        "displayName": "Auswahl",
+        "purpose": "Ausgewählter Monat."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow",
+        "value": "none",
+        "purpose": "Eingaben, Auswahllisten und Schaltflächen."
+      },
+      {
+        "name": "forecast",
+        "value": "inset 0 0 0 1px var(--ink-series)",
+        "purpose": "Innenkontur der Prognose."
+      }
+    ],
+    "motion": [
+      {
+        "name": "transition",
+        "value": "160ms ease-out",
+        "purpose": "Navigationsfarbe und Rahmen bei prefers-reduced-motion: no-preference."
+      },
+      {
+        "name": "reduced",
+        "value": "none",
+        "purpose": "Kein Übergang bei prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "viewport-two-columns",
+        "value": "57rem"
+      },
+      {
+        "name": "viewport-mobile",
+        "value": "43rem"
+      },
+      {
+        "name": "viewport-compact",
+        "value": "22rem"
+      },
+      {
+        "name": "viewport-single",
+        "value": "18rem"
+      },
+      {
+        "name": "container-chart",
+        "value": "42rem"
+      },
+      {
+        "name": "container-months",
+        "value": "27rem"
+      },
+      {
+        "name": "container-months-stagger",
+        "value": "528px",
+        "comparison": "<"
+      },
+      {
+        "name": "container-chart-keypad",
+        "value": "16rem",
+        "comparison": "<="
+      },
+      {
+        "name": "container-chart-keypad-px",
+        "value": "318px",
+        "comparison": "<"
+      },
+      {
+        "name": "container-chart-three-columns",
+        "value": "13rem",
+        "comparison": "<="
+      },
+      {
+        "name": "container-chart-title",
+        "value": "9rem",
+        "comparison": "<="
+      }
+    ],
+    "borders": {
+      "divider": "1px solid var(--line)",
+      "control-frame": "1px solid var(--control-border)",
+      "invalid": "2px solid var(--danger)"
+    },
+    "focus": {
+      "default": {
+        "outline": "3px solid var(--focus)",
+        "outlineOffset": "3px"
+      },
+      "months": {
+        "outline": "2px solid var(--focus)",
+        "outlineOffset": "-2px"
+      }
+    },
+    "colorsCalculated": {
+      "error-surface": "color-mix(in srgb,var(--danger) 8%,var(--surface))",
+      "selected": "color-mix(in srgb, var(--accent) 9%, transparent)"
+    },
+    "responsive": [
+      {
+        "maxWidth": "57rem",
+        "gutter": "1.25rem",
+        "textAmount": "1.375rem"
+      },
+      {
+        "maxWidth": "43rem",
+        "gutter": "1rem",
+        "textAmount": "1.25rem"
+      },
+      {
+        "maxWidth": "22rem",
+        "gutter": ".75rem",
+        "textAmount": "1.125rem"
+      },
+      {
+        "maxWidth": "18rem",
+        "gutter": ".5rem",
+        "textAmount": "1.125rem",
+        "textHeading": "1.125rem",
+        "textTitle": "1rem",
+        "settingsSelectSize": ".875rem",
+        "settingsSelectPaddingInline": ".25rem"
+      }
+    ],
+    "forcedColors": {
+      "navigationFocus": "Highlight",
+      "navigationUnderline": "3px",
+      "series": "CanvasText",
+      "surface": "Canvas",
+      "prior": "inset 0 0 0 1px CanvasText",
+      "selectedMonth": "underline",
+      "primaryEnabled": "ButtonText",
+      "chartPrior": "CanvasText"
+    },
+    "monthTargets": {
+      "staggeredWidth": "clamp(24px, 16.66cqi, max(44px, 2rem))",
+      "compactHeight": "max(44px, 1.75rem)",
+      "stepMinSize": "44px"
+    }
+  },
+  "components": [
+    {
+      "name": "Hauptaktion",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Speichern.",
+      "html": "<button type=\"button\" class=\"ds-control\">Speichern</button>",
+      "css": ".ds-control{box-sizing:border-box;font:600 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);cursor:pointer;min-height:44px;max-width:100%;border-radius:var(--radius-control,6px);padding:var(--space-2,.5rem) var(--space-4,1rem);border:1px solid transparent;color:var(--surface,#fff);background:var(--accent,#007482)}.ds-control:disabled{opacity:.55;cursor:default}@media(hover:hover){.ds-control:enabled:hover{text-decoration:underline;text-underline-offset:.22em}}.ds-control:enabled:active{filter:brightness(.85)}.ds-control:focus-visible{outline:3px solid var(--focus,#005fc3);outline-offset:3px}@media(max-width:18rem){.ds-control{hyphens:auto}}@media(forced-colors:active){.ds-control:enabled{color:ButtonText}}"
+    },
+    {
+      "name": "Nebenaktion",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Verlauf importieren.",
+      "html": "<button type=\"button\" class=\"ds-control\">Verlauf importieren</button>",
+      "css": ".ds-control{box-sizing:border-box;font:600 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);cursor:pointer;min-height:44px;max-width:100%;border-radius:var(--radius-control,6px);padding:var(--space-2,.5rem) var(--space-4,1rem);border:1px solid transparent;color:var(--surface,#fff);background:var(--accent,#007482)}.ds-control:disabled{opacity:.55;cursor:default}@media(hover:hover){.ds-control:enabled:hover{text-decoration:underline;text-underline-offset:.22em}}.ds-control:enabled:active{filter:brightness(.85)}.ds-control:focus-visible{outline:3px solid var(--focus,#005fc3);outline-offset:3px}.ds-control{color:var(--accent,#007482);background:var(--surface,#fff);border-color:var(--control-border,#77868b)}@media(hover:hover){.ds-control:enabled:hover{background:var(--soft,#e1f3f3)}}@media(max-width:18rem){.ds-control{hyphens:auto}}"
+    },
+    {
+      "name": "Textaktion",
+      "kind": "button",
+      "refersTo": "button-link",
+      "description": "Tarif ändern.",
+      "html": "<button type=\"button\" class=\"ds-control\">Tarif ändern</button>",
+      "css": ".ds-control{box-sizing:border-box;font:600 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);cursor:pointer;min-height:44px;max-width:100%;border-radius:var(--radius-control,6px);padding:var(--space-2,.5rem) var(--space-4,1rem);border:1px solid transparent;color:var(--surface,#fff);background:var(--accent,#007482)}.ds-control:disabled{opacity:.55;cursor:default}@media(hover:hover){.ds-control:enabled:hover{text-decoration:underline;text-underline-offset:.22em}}.ds-control:enabled:active{filter:brightness(.85)}.ds-control:focus-visible{outline:3px solid var(--focus,#005fc3);outline-offset:3px}.ds-control{border:0;background:none;color:var(--accent,#007482);border-radius:0;padding:0}.ds-control{text-decoration:underline;text-underline-offset:.2em}@media(hover:hover){.ds-control:enabled:hover{color:var(--text,#142f40)}}.ds-control{margin-top:var(--space-1,.25rem)}@media(max-width:18rem){.ds-control{hyphens:auto}}"
+    },
+    {
+      "name": "Löschaktion",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Tarif entfernen.",
+      "html": "<button type=\"button\" class=\"ds-control\">Tarif entfernen</button>",
+      "css": ".ds-control{box-sizing:border-box;font:600 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);cursor:pointer;min-height:44px;max-width:100%;border-radius:var(--radius-control,6px);padding:var(--space-2,.5rem) var(--space-4,1rem);border:1px solid transparent;color:var(--surface,#fff);background:var(--accent,#007482)}.ds-control:disabled{opacity:.55;cursor:default}@media(hover:hover){.ds-control:enabled:hover{text-decoration:underline;text-underline-offset:.22em}}.ds-control:enabled:active{filter:brightness(.85)}.ds-control:focus-visible{outline:3px solid var(--focus,#005fc3);outline-offset:3px}.ds-control{border:0;background:none;color:var(--accent,#007482);border-radius:0;padding:0}.ds-control{color:var(--danger,#a82733)}@media(max-width:18rem){.ds-control{hyphens:auto}}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Die Unterkante kennzeichnet die aktuelle Ansicht.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Hauptnavigation\"><button class=\"ds-control\" aria-current=\"page\">Verbrauch</button><button class=\"ds-control\">Einstellungen</button></nav>",
+      "css": ".ds-control{box-sizing:border-box;font:600 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);cursor:pointer;min-height:44px;max-width:100%;border-radius:var(--radius-control,6px);padding:var(--space-2,.5rem) var(--space-4,1rem);border:1px solid transparent;color:var(--surface,#fff);background:var(--accent,#007482)}.ds-control:disabled{opacity:.55;cursor:default}@media(hover:hover){.ds-control:enabled:hover{text-decoration:underline;text-underline-offset:.22em}}.ds-control:enabled:active{filter:brightness(.85)}.ds-control:focus-visible{outline:3px solid var(--focus,#005fc3);outline-offset:3px}.ds-control{border:0;background:none;color:var(--accent,#007482);border-radius:0;padding:0}.ds-nav{display:flex;gap:var(--space-5,1.5rem)}.ds-control{min-height:64px;color:var(--muted,#4e6574);border-block:3px solid transparent}.ds-control[aria-current=page]{color:var(--accent,#007482);border-bottom-color:currentColor}@media(hover:hover){.ds-control:enabled:hover{color:var(--text,#142f40)}}@media(prefers-reduced-motion:no-preference){.ds-control{transition:border-color var(--transition,160ms ease-out),color var(--transition,160ms ease-out)}}@media(max-width:43rem){.ds-nav{gap:0}.ds-control{flex:1;min-height:46px}}@media(max-width:18rem){.ds-nav{flex-direction:column}.ds-control{flex:auto;hyphens:auto}}@media(forced-colors:active){.ds-control[aria-current=page]{text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:3px}.ds-control:focus-visible{outline-color:Highlight}}"
+    },
+    {
+      "name": "Eingabe und Auswahl",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Arbeitspreis und Farbschema als Beispiele für native Felder.",
+      "html": "<label class=\"ds-label\">Arbeitspreis (ct/kWh)<input class=\"ds-control\" inputmode=\"decimal\" value=\"12,7\" required></label><label class=\"ds-label\">Farbschema<select class=\"ds-control\"><option>Automatisch</option><option>Hell</option><option>Dunkel</option></select></label>",
+      "css": ".ds-label{display:block;color:var(--text,#142f40);font:500 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif)}.ds-control{display:block;box-sizing:border-box;min-height:44px;width:100%;margin-top:var(--space-1,.25rem);border:1px solid var(--control-border,#77868b);border-radius:var(--radius-control,6px);color:var(--text,#142f40);background:var(--surface,#fff);font:500 var(--text-base,1rem)/1.5 var(--font,system-ui,sans-serif);padding:var(--space-2,.5rem) var(--space-3,.75rem);caret-color:var(--accent,#007482)}@media(hover:hover){.ds-control:hover{border-color:var(--accent,#007482)}}.ds-control:focus-visible{outline:3px solid var(--focus,#005fc3);outline-offset:3px}.ds-label+.ds-label{margin-top:var(--space-4,1rem)}select.ds-control{height:max(44px,2.75rem)}input.ds-control[aria-invalid=true]{border:2px solid var(--danger,#a82733)}@media(max-width:18rem){select.ds-control{padding-inline:var(--space-1,.25rem);font-size:var(--text-sm,.875rem)}}"
+    },
+    {
+      "name": "Status",
+      "kind": "custom",
+      "refersTo": "notice",
+      "description": "Laufender Portalabruf.",
+      "html": "<div class=\"ds-status\" role=\"status\">Portal wird gelesen …</div>",
+      "css": ".ds-status{background:var(--status-surface,#e1f3f3);color:var(--text,#142f40);font:400 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);padding:var(--space-3,.75rem) var(--space-4,1rem)}"
+    },
+    {
+      "name": "Messmonat",
+      "kind": "custom",
+      "refersTo": "latest",
+      "description": "Der Messmonat steht über dem Verbrauch.",
+      "html": "<dl class=\"ds-latest\"><dt>November 2026</dt><dd>406,7 kWh</dd><dd>ca. 58,55 €</dd></dl>",
+      "css": ".ds-latest{margin:0;color:var(--secondary,#4e6574);font:400 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);font-variant-numeric:tabular-nums}.ds-latest dd{margin:0}.ds-latest dt+dd{margin-block:var(--space-1,.25rem);font-size:var(--text-amount,1.625rem);font-weight:var(--weight-title,650);line-height:var(--leading-value,1.25);letter-spacing:-.025em;color:var(--accent,#007482)}@media(max-width:57rem){.ds-latest dt+dd{font-size:1.375rem}}@media(max-width:43rem){.ds-latest dt+dd{font-size:1.25rem}}@media(max-width:22rem){.ds-latest dt+dd{font-size:1.125rem}}"
+    },
+    {
+      "name": "Diagrammlegende",
+      "kind": "custom",
+      "refersTo": "legend",
+      "description": "Die Schraffur kennzeichnet eine Prognose.",
+      "html": "<div class=\"ds-legend\"><span><i></i>2026</span><span><i class=\"ds-prior\"></i>2025</span><span><i class=\"ds-forecast\"></i>Prognose</span></div>",
+      "css": ".ds-legend{display:flex;gap:var(--space-2,.5rem) var(--space-4,1rem);flex-wrap:wrap;font:400 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);color:var(--muted,#4e6574)}.ds-legend span{display:flex;gap:6px;align-items:center}.ds-legend i{width:14px;height:14px;border-radius:2px 2px 0 0;background:var(--chart-actual,#007482)}.ds-legend .ds-prior{width:8px;background:var(--chart-prior,#718595)}.ds-legend .ds-forecast{background:repeating-linear-gradient(-45deg,var(--chart-forecast,#99501a) 0 2px,var(--soft,#e1f3f3) 2px 5px);box-shadow:inset 0 0 0 1px var(--chart-forecast,#99501a)}@media(forced-colors:active){.ds-legend i{forced-color-adjust:none;--chart-actual:CanvasText;--chart-prior:CanvasText;--chart-forecast:CanvasText;--soft:Canvas;color:CanvasText}.ds-legend .ds-prior{background:Canvas;box-shadow:inset 0 0 0 1px CanvasText}}"
+    },
+    {
+      "name": "Monatswechsel",
+      "kind": "button",
+      "refersTo": "month-step",
+      "description": "Auf schmalen Diagrammen zum nächsten Monat wechseln.",
+      "html": "<button class=\"ds-control\" type=\"button\" aria-label=\"Nächster Monat\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M9 5l7 7-7 7\"/></svg></button>",
+      "css": ".ds-control{box-sizing:border-box;font:600 var(--text-sm,.875rem)/1.5 var(--font,system-ui,sans-serif);cursor:pointer;min-height:44px;max-width:100%;border-radius:var(--radius-control,6px);padding:var(--space-2,.5rem) var(--space-4,1rem);border:1px solid transparent;color:var(--surface,#fff);background:var(--accent,#007482)}.ds-control:disabled{opacity:.55;cursor:default}@media(hover:hover){.ds-control:enabled:hover{text-decoration:underline;text-underline-offset:.22em}}.ds-control:enabled:active{filter:brightness(.85)}.ds-control:focus-visible{outline:3px solid var(--focus,#005fc3);outline-offset:3px}.ds-control{display:flex;align-items:center;justify-content:center;min-width:44px;background:transparent;color:var(--accent,#007482);padding:0}.ds-control:is(:hover,:active){background:var(--soft,#e1f3f3)}@media(max-width:18rem){.ds-control{hyphens:auto}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Der Monatsbericht",
+    "overview": "Der jüngste Messmonat eröffnet den Bericht. Die Zahl steht zwischen ihrem Zeitraum und der ergänzenden Angabe. Dieselbe Anordnung trägt die Jahressumme, den Vorjahresvergleich und die Kostenschätzung. Der letzte Abruf steht beim Seitentitel und kann deutlich jünger sein als die Messung.\n\nDie Hausmarke und zwei Ansichten teilen sich eine Kopfzeile. Darunter gliedern freie Flächen und feine Linien den Bericht. Im Diagramm steht die Erklärung zum ausgewählten Monat unter den Säulen, damit beide Jahre sichtbar bleiben.",
+    "keyCharacteristics": [
+      "Petrol oder Mint für den jüngsten Monatswert und das gewählte Jahr.",
+      "Tabellarische Ziffern mit Einheiten und deutschem Zahlenformat.",
+      "Form und Text unterscheiden Messung, Prognose, Null und Datenlücke."
+    ],
+    "rules": [
+      {
+        "name": "The Nullwert Rule",
+        "body": "Ein Ring auf der Grundlinie bezeichnet 0 kWh, ein gestrichelter Ring eine Nullprognose, ein Kreuz einen fehlenden und ein Strich einen offenen Monat.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do Zeige Zeitraum und Einheit am Wert und kennzeichne geschätzte Kosten mit „ca.“.",
+      "Do Prüfe die Monatsauswahl mit Tastatur, Touch und Maus sowie die Tabelle ohne Farbinformation.",
+      "Do Gleiche bei Änderungen die CSS-Variablen für beide Farbschemata mit diesem Dokument und der [Komponentenvorschau](.impeccable/design.json) ab."
+    ],
+    "donts": [
+      "Don't Ersetze einen fehlenden Monat durch 0 kWh oder eine Prognose in der Ist-Summe.",
+      "Don't Drehe Monatskürzel bei wenig Platz. Nutze versetzte Zeilen oder das kompakte Monatsraster.",
+      "Don't Verwende den letzten Abruf als Datum des Messwerts."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "cbf453f11eeeafdb0603b45d54606186792a0250a67790d2e6272ac18d0cc746"
+  }
+}

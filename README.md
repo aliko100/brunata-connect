@@ -2,12 +2,13 @@
 
 ![Projektlogo](brunata_connect/logo.png)
 
-Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth. Die App verwendet Chromium, SQLite und den MQTT-Dienst des Supervisors. Sie benötigt weder E-Mail-Zugriff noch einen weiteren Server.
+Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth. Die App liest die Monatsansicht über Chromium und hält den Verlauf in SQLite. Sie funktioniert lokal. Wer Sensoren in Home Assistant nutzen möchte, kann die Geräteintegration oder MQTT Discovery wählen.
 
-**Version 0.1.3 ist eine Testversion.** Die Kölner Monatsansicht wurde angemeldet geprüft. Der automatische Import muss noch im laufenden Add-on bestätigt werden. Bis dahin das Portal für verbindliche Werte verwenden.
+**Testversion der App 0.2.1** · Die Übersicht zeigt den jüngsten Ist-Monat, den Jahresstand und den Vergleich zum Vorjahr. Ein optionaler Tarif aus Arbeitspreis und monatlichem Grundpreis ergänzt geschätzte Kosten. Für verbindliche Werte gelten das Portal und die Abrechnung. Die Abnahme dieses Stands am echten Portal und unter Supervisor steht aus.
 
 - [Einrichtung, Migration und Rücknahme](brunata_connect/DOCS.md)
 - [Prüfprotokoll und offene Live-Tests](TESTS.md)
+- [Roadmap bis 1.0](ROADMAP.md) · [Produkt](PRODUCT.md) · [Designsystem](DESIGN.md) · [Entwicklungsablauf](AGENTS.md)
 - [Änderungen](brunata_connect/CHANGELOG.md) · [MIT-Lizenz](LICENSE)
 
 ## Architektur
@@ -15,10 +16,12 @@ Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung
 | Modul | Aufgabe |
 | --- | --- |
 | app/portal.py | Ein frisches Playwright-Profil je Abruf, gewöhnliches Login, Highcharts und Jahresauswahl |
-| app/model.py | Deutsche Zahlen, Kalenderlogik, SQLite, Jahresvergleich und MQTT-Datenmodell |
+| app/model.py | Kalenderlogik, SQLite, Jahresvergleich und MQTT-Datenmodell |
+| app/tariff.py | Tarifprüfung und centgenaue Rundung der Schätzungen |
 | app/server.py | Ingress, Eingabeprüfung, Zeitplan, Sperre für parallele Aufträge und Fehlerbehandlung |
 | app/broker.py | Supervisor-Dienst, MQTT Discovery, Veröffentlichung und Wiederverbindung |
-| app/static | Deutsche Oberfläche mit hellem und dunklem Farbschema |
+| app/static | Deutsche Ingress-Oberfläche, Darstellung und interaktiver Monatsvergleich |
+| custom_components/brunata_connect | Optionale lokale Home-Assistant-Integration für ein Gerät mit wählbaren Sensoren |
 
 Der öffentlich zugängliche Login wird dynamisch geladen. Nach der Anmeldung liest die App zunächst die HTML-Antwort des Monatsvergleichs per HTTP. Bei nicht unterstützten Diagrammoptionen wertet sie die gerenderte Ansicht einschließlich SVG-Beschriftungen aus. Der Abruf lässt sich im Protokoll der App nachvollziehen. Der Client verwendet die bekannte [Anmeldung](https://online.brunata-koeln.de/legacy/login?returnUrl=/dashboard) und den [Monatsvergleich](https://online.brunata-koeln.de/legacy/Uvi/Nutzer/MonthCompare?mediumType=Heizung). Er sucht auch in eingebetteten Frames. Es werden keine internen Anmeldeanfragen nachgebaut.
 
@@ -30,7 +33,7 @@ Alternativ unter **Einstellungen → Apps → App-Store → ⋮ → Repositories
 
 `https://github.com/aliko100/brunata-connect`
 
-Anschließend **BRUNATA Connect** suchen und installieren. Die [Anleitung](brunata_connect/DOCS.md) erklärt die Übernahme vorhandener MQTT-Sensoren.
+Anschließend **BRUNATA Connect** suchen und installieren. Der Store bezieht die veröffentlichte Fassung. Die [Anleitung](brunata_connect/DOCS.md) beschreibt den lokalen Test eines Entwicklungsstands, den Erstimport und die Übernahme vorhandener MQTT-Sensoren.
 
 ## Entwicklung
 

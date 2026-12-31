@@ -8,3 +8,4 @@ data/
 *.tar.gz
 *.zip
 .ruff_cache/
+.worktrees/

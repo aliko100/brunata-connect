@@ -1,48 +1,206 @@
 <!doctype html>
 <html lang="de">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BRUNATA Connect</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="chart.css">
+<script defer src="chart.js"></script>
 <script defer src="app.js"></script>
-<header><div class="row"><strong><span class="mark">▥</span> BRUNATA <b>Connect</b></strong><span id="mqtt">MQTT …</span></div></header>
-<main>
-<div class="row"><div><small>KÖLN / HÜRTH · HEIZUNG</small><h1>Dein Verbrauch</h1></div>
-<button id="manual">Jetzt abrufen</button></div>
-<p role="status" id="message"></p>
-<section class="metrics">
-<article><label id="period">Letzter Monat</label><h2 id="month">–</h2><span id="missing"></span></article>
-<article><label id="year">Abrechnungsjahr</label><h2 id="total">–</h2><span id="prior"></span></article>
-<article><label>Jahresprognose</label><h2 id="forecast">–</h2><span>Nur mit Prognosewerten für alle offenen Monate.</span></article>
-</section>
-<article>
-<div class="row"><h3>Monatswerte <span>· kWh</span></h3><select aria-label="Diagrammjahr" id="chartyear"></select></div>
-<div id="bars"></div>
-<div class="row"><span>– Fehlender Wert</span><button class="light" id="history">Verlauf importieren</button></div>
-</article>
-<article>
-<h3>Synchronisierung</h3>
-<dl><dt>Letzter Erfolg</dt><dd id="last"></dd><dt>Letzter Datenmonat</dt><dd id="latest"></dd><dt>Nächster Abruf</dt><dd id="next"></dd></dl>
-</article>
-<section>
-<article><h3>Portalzugang</h3>
-<form id="portal">
-<label>Portal<select><option>BRUNATA Köln/Hürth</option></select></label>
-<label>E-Mail oder Benutzername<input id="email" autocomplete="username" required></label>
-<label>Passwort<input type="password" id="password" autocomplete="current-password"></label>
-<div class="actions"><button id="save">Speichern</button><button class="light" id="test">Verbindung testen</button></div>
-</form>
-<button class="danger" id="delete">Zugangsdaten löschen</button>
-<button class="danger" id="reset">Lokale Daten zurücksetzen</button></article>
-<article><h3>Zeitplan</h3>
-<form id="schedule">
-<label><input id="enabled" type="checkbox"> Automatisch synchronisieren</label>
-<div class="row"><label>Abruftag<input id="regular" type="number" min="1" max="27" required></label><label>Kontrolltag<input type="number" id="check" min="2" max="28" required></label></div>
-<label>Uhrzeit<input type="time" id="time" required></label>
-<label>Zeitzone<input id="zone" required></label>
-<span>Die spätere Kontrolle entfällt, sobald der Vormonat vorliegt.</span>
-<button>Zeitplan speichern</button>
-</form></article>
-</section>
-<article><details><summary>Fehlerprotokoll</summary><div id="errors"></div></details></article>
-</main></html>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <strong class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#007887"/>
+        <g fill="none" stroke="#fff" stroke-width="2.5">
+          <path d="M5 14 16 5l11 9"/>
+          <g stroke-width="3.5" stroke-linecap="round">
+            <path d="M10 19v5" stroke="#9bf2df"/><path d="M16 13v11"/>
+            <path d="M22 17v7" stroke="#ffd49e"/>
+          </g>
+        </g>
+      </svg>
+      BRUNATA <span>Connect</span>
+    </strong>
+    <nav aria-label="Hauptnavigation">
+      <button id="overviewNav" disabled aria-controls="overview">Verbrauch</button>
+      <button id="settingsNav" disabled aria-controls="settings">Einstellungen</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div id="notice">
+    <p role="status" id="message">Verbrauch wird geladen …</p>
+    <button class="secondary" id="retry" hidden>Erneut versuchen</button>
+    <button class="secondary" id="openErrors" hidden>Fehlerprotokoll öffnen</button>
+    <button class="secondary" id="fixLogin" hidden>Zugang prüfen</button>
+  </div>
+  <section id="overview" hidden>
+    <div class="toolbar">
+      <div>
+        <h1>Heizverbrauch</h1>
+        <p id="last"></p>
+      </div>
+      <button id="manual">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/>
+        </svg>
+        Jetzt abrufen
+      </button>
+    </div>
+    <div id="empty" hidden>
+      <h2>Noch keine Monatswerte</h2>
+      <p id="emptyHint"></p>
+      <button id="setup">Zugang einrichten</button>
+    </div>
+    <div id="report" hidden>
+      <dl class="summary">
+        <div>
+          <dt id="period"></dt>
+          <dd id="month"></dd>
+          <dd id="monthCost"></dd>
+        </div>
+        <div>
+          <dt id="year"></dt>
+          <dd id="total"></dd>
+          <dd id="coverage"></dd>
+        </div>
+        <div>
+          <dt id="comparison"></dt>
+          <dd id="change"></dd>
+          <dd id="prior"></dd>
+        </div>
+        <div>
+          <dt id="costPeriod"></dt>
+          <dd><span id="estimate">ca. </span><span id="cost"></span></dd>
+          <dd><button class="link" id="setPrice">Tarif einrichten</button></dd>
+        </div>
+      </dl>
+      <p id="missing"></p>
+      <section id="chart"></section>
+      <p id="forecast"></p>
+    </div>
+    <section class="sync">
+      <div>
+        <h2>Synchronisierung</h2>
+        <p id="next"></p>
+        <p id="mqtt"></p>
+        <button class="link" id="openOutput" hidden>Gerät &amp; Sensoren prüfen</button>
+      </div>
+      <button class="secondary" id="history">Verlauf importieren</button>
+    </section>
+  </section>
+
+  <section id="settings" hidden>
+    <h1 id="settingsTitle">Einstellungen</h1>
+    <div class="setting">
+      <div><h2>Portalzugang</h2>
+        <p>BRUNATA Köln/Hürth</p>
+        <p>Die App speichert deine Zugangsdaten lokal. Beim Testen wird nichts gespeichert.</p>
+      </div>
+      <form id="portal">
+        <label>E-Mail oder Benutzername<input id="email" autocomplete="username" required></label>
+        <label>Passwort<input type="password" id="password" autocomplete="current-password"></label>
+        <p id="pwHint">Leer lassen, um das gespeicherte Passwort zu behalten.</p>
+        <div class="actions">
+          <button id="save">Speichern</button>
+          <button class="secondary" id="test">Verbindung testen</button>
+        </div>
+        <p role="status"></p>
+        <button type="button" class="danger" id="delete">Zugangsdaten löschen</button>
+        <button type="button" class="danger" id="reset">Lokale Daten zurücksetzen</button>
+      </form>
+    </div>
+    <div class="setting">
+      <div><h2>Heiztarif</h2>
+        <p>Die Schätzung verwendet denselben Tarif für alle angezeigten Monate. Auch bei 0 kWh zählt der Grundpreis.</p>
+        <p>Sie ersetzt keine Abrechnung.</p>
+      </div>
+      <form id="tariff">
+        <div class="fields">
+          <label>Arbeitspreis (ct/kWh)<input inputmode="decimal" id="price_ct" required></label>
+          <label>Grundpreis (€/Monat)<input inputmode="decimal" id="base_eur" required></label>
+        </div>
+        <p id="priceError" role="alert"></p>
+        <div class="actions">
+          <button type="submit">Tarif speichern</button>
+          <button type="button" class="danger" id="removePrice">Tarif entfernen</button>
+        </div>
+        <p role="status"></p>
+      </form>
+    </div>
+    <div class="setting">
+      <div><h2>Zeitplan</h2>
+        <p>Die Kontrolle entfällt, sobald der Vormonat vorliegt. Wähle dafür einen späteren Tag im selben Monat.</p>
+      </div>
+      <form id="schedule">
+        <label class="check"><input id="enabled" type="checkbox"> Automatisch synchronisieren</label>
+        <div class="fields">
+          <label>Abruftag<input id="regular" type="number" min="1" max="27" required></label>
+          <label>Kontrolltag<input type="number" id="check" min="2" max="28" required></label>
+        </div>
+        <p id="dayError" role="alert"></p>
+        <label>Uhrzeit<input type="time" id="time" required></label>
+        <label>Zeitzone<input id="zone" required></label>
+        <button>Zeitplan speichern</button>
+        <p role="status"></p>
+      </form>
+    </div>
+    <div class="setting">
+      <div><h2>Gerät &amp; Sensoren</h2>
+        <p>Der Verlauf bleibt auch bei der Ausgabe an Home Assistant lokal gespeichert.</p>
+      </div>
+      <div>
+        <form id="outputForm">
+          <label>Ausgabe<select id="output">
+            <option value="local">Nur in der App</option>
+            <option value="device">Gerät ohne MQTT</option>
+            <option value="mqtt">MQTT Discovery</option>
+          </select></label>
+          <button>Ausgabe speichern</button>
+          <p role="status"></p>
+        </form>
+        <div id="devicePanel" hidden>
+          <p id="deviceState"></p>
+          <ol>
+            <li>
+              Einmalig die <a target="_blank" rel="noopener noreferrer"
+                href="https://my.home-assistant.io/redirect/hacs_repository/?owner=aliko100&amp;repository=brunata-connect&amp;category=integration">Integration über HACS</a>
+              installieren und Home Assistant neu starten.
+              <a target="_blank" rel="noopener noreferrer"
+                href="https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md">Anleitung ohne HACS</a>
+            </li>
+            <li>Verbindungscode erstellen und kopieren. Behandle ihn wie ein Passwort.</li>
+            <li>
+              <a target="_blank" rel="noopener noreferrer"
+                href="https://my.home-assistant.io/redirect/config_flow_start/?domain=brunata_connect">Gerät in Home Assistant hinzufügen</a>,
+              Code einfügen und Sensoren auswählen.
+            </li>
+          </ol>
+          <button id="pair">Verbindungscode erstellen</button>
+          <p role="status"></p>
+          <div id="codeBox" hidden>
+            <label>Verbindungscode<input id="code" readonly autocomplete="off"></label>
+            <button class="secondary" id="copyCode">Kopieren</button>
+            <button class="secondary" id="hideCode">Ausblenden</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="setting">
+      <div><h2>Darstellung</h2><p>Automatisch folgt Home Assistant, sonst deinem System. Die Auswahl gilt für diesen Browser.</p></div>
+      <label>Farbschema<select id="theme">
+        <option value="auto">Automatisch</option>
+        <option value="light">Hell</option>
+        <option value="dark">Dunkel</option>
+      </select></label>
+    </div>
+    <details id="errorLog"><summary id="errorHeading">Fehlerprotokoll</summary><div id="errors"></div></details>
+  </section>
+</main>
+</body>
+</html>
