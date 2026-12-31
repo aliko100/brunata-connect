@@ -1,7 +1,18 @@
 {
   "config": {
     "flow_title": "Heating consumption",
+    "progress": {
+      "prepare": "Preparing the app"
+    },
     "step": {
+      "confirm_app": {
+        "title": "Set up BRUNATA Connect",
+        "description": "May Home Assistant install and start the app to read the portal? If needed, Home Assistant will add the GitHub repository **aliko100/brunata-connect**.\n\nThis may take a few minutes. Sign-in will open in a new tab. Keep this tab open to select your sensors."
+      },
+      "onboarding": {
+        "title": "Sign in to the BRUNATA portal",
+        "description": "Sign in to BRUNATA Connect in the new tab. If no tab appears, select “Open website”. Your sensor choices will appear here automatically after the import."
+      },
       "user": {
         "title": "BRUNATA Connect",
         "description": "Which sensors would you like to use in Home Assistant?",
@@ -13,11 +24,19 @@
     "error": {
       "no_sensors": "Select at least one sensor.",
       "cannot_connect": "Start the BRUNATA Connect app and try again.",
-      "invalid_auth": "Reconnect the BRUNATA Connect app to Home Assistant."
+      "invalid_auth": "The previous connection has expired. Use the app to sign in again."
     },
     "abort": {
       "already_configured": "This device is already set up. Select Configure to change its sensors.",
-      "no_app": "Open the BRUNATA Connect app and connect it to Home Assistant. Only one instance of the app can be running.",
+      "no_app": "Automatic setup requires Home Assistant OS with Supervisor.",
+      "no_url": "Home Assistant could not determine the sign-in address. Check the Home Assistant URL under Settings → System → Network.",
+      "already_in_progress": "Setup is already in progress. Return to the open setup dialog.",
+      "multiple_apps": "Found conflicting BRUNATA apps or connections. Check Settings → Apps and make sure only one copy is installed.",
+      "repository_failed": "Could not verify the app repository. Check access to GitHub and the BRUNATA repository in the app store, then start setup again.",
+      "install_failed": "Could not install the app. Check free space and the Supervisor log, then start setup again.",
+      "update_required": "Update the BRUNATA Connect app to 0.3.1 or later and start setup again.",
+      "start_failed": "The app is not responding. Check its log under Settings → Apps → BRUNATA Connect and try again.",
+      "onboarding_timeout": "The sign-in window expired. Check the import in the app, then open BRUNATA Connect again under Devices & services.",
       "invalid_discovery": "Could not verify the app.",
       "reconnected": "The app is connected again. Your selection has been saved.",
       "cannot_connect": "Start the BRUNATA Connect app and try again.",

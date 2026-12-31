@@ -8,14 +8,15 @@ from unittest.mock import patch
 from aiohttp.test_utils import AioHTTPTestCase
 from playwright.async_api import async_playwright, expect
 
-from app.model import DEFAULT, Store
-from app.server import create
+from app.model import DEFAULT
+from app.server import Connect, create
 
 
 class Dashboard(AioHTTPTestCase):
     async def get_application(self):
-        self.db = Store(":memory:")
-        with patch("app.server.Store", return_value=self.db):
+        self.service = Connect(":memory:")
+        self.db = self.service.db
+        with patch("app.server.Connect", return_value=self.service):
             return create(":memory:", "127.0.0.1", False)
 
     async def asyncSetUp(self):
@@ -182,12 +183,14 @@ class Dashboard(AioHTTPTestCase):
         await frame.locator("#theme").select_option("light")
         await expect(frame.locator("html")).to_have_css("color-scheme", "light")
 
-    async def test_keyboard_setup_follows_first_import(self):
+    @patch("app.server.Connect.device_state", return_value="ready")
+    async def test_keyboard_setup_follows_first_import(self, _device):
         await self.page.goto(self.url)
         await self.page.fill("#email", "demo@example.org")
         await self.page.fill("#password", "fake")
         await self.page.press("#password", "Enter")
-        await expect(self.page.locator("#discover")).to_be_visible(timeout=3500)
+        await expect(self.page.locator("#importResult")).to_be_visible(timeout=3500)
+        await expect(self.page.locator("#discover")).to_be_hidden()
         await expect(self.page.locator("#settingsTitle")).to_be_focused()
         await expect(self.page.locator("#importResult")).to_contain_text("März 2026")
         await self.page.reload()
@@ -208,7 +211,7 @@ class Dashboard(AioHTTPTestCase):
         await expect(self.page.locator("#email")).to_be_focused()
         await self.page.reload()
         await self.page.click("#retryImport")
-        await expect(self.page.locator("#discover")).to_be_visible(timeout=3500)
+        await expect(self.page.locator("#importResult")).to_be_visible(timeout=3500)
 
     async def test_initial_auth_error_can_be_corrected(self):
         from app.portal import AuthError
@@ -222,7 +225,7 @@ class Dashboard(AioHTTPTestCase):
         self.assertEqual(await self.page.input_value("#password"), "")
         await self.page.fill("#password", "corrected")
         await self.page.click("#save")
-        await expect(self.page.locator("#discover")).to_be_visible(timeout=3500)
+        await expect(self.page.locator("#importResult")).to_be_visible(timeout=3500)
 
     async def test_http_conflict_explains_running_import(self):
         await self.data()
@@ -381,25 +384,76 @@ class Dashboard(AioHTTPTestCase):
             await self.page.keyboard.press("Tab")
             await expect(self.page.locator("#integrations")).to_be_focused()
 
+    async def test_setup_follows_sensor_selection_without_another_post(self):
+        await self.page.clock.install()
+        posts = []
+        self.page.on("request", lambda r: posts.append(r.post_data_json["action"]) if r.method == "POST" else None)
+        await self.page.goto(self.url)
+        await self.page.fill("#email", "demo@example.org")
+        await self.page.fill("#password", "fake")
+        # Only the external Supervisor is simulated. The app starts discovery,
+        # persists the device token and serves the authenticated read itself.
+        ready = asyncio.Event()
+
+        async def announce(*args):
+            await ready.wait()
+            self.service.discovery.state = "ready"
+
+        with (
+            patch.dict(os.environ, SUPERVISOR_TOKEN="fixture"),
+            patch.object(self.service.discovery, "_announce", side_effect=announce),
+        ):
+            await self.page.click("#save")
+            await expect(self.page.locator("#importStatus")).to_contain_text("Tab", timeout=800)
+            await expect(self.page.locator("#importStatus")).to_contain_text("Sensoren")
+            await expect(self.page.locator("#importStatus")).not_to_contain_text("ersten Tab", timeout=300)
+            await self.poll_status()
+            await expect(self.page.locator("#deviceState")).to_contain_text("Verbindung")
+            await expect(self.page.locator("#discover")).to_be_hidden()
+            ready.set()
+            await self.service.discovery.job
+        await self.poll_status()
+        await expect(self.page.locator("#finishSetup")).to_be_visible()
+        await expect(self.page.locator("#discover")).to_be_hidden()
+        await self.page.locator("#deviceHelp summary").press("Enter")
+        await self.poll_status()
+        await expect(self.page.locator("#deviceHelp summary")).to_be_focused()
+        await expect(self.page.locator("#installLinks")).to_be_visible()
+        async with self.client.get(
+            "/device/v1", headers={"Authorization": "Bearer " + self.db.get("device_token")}
+        ) as response:
+            self.assertEqual(response.status, 200)
+        await self.page.clock.fast_forward(2500)
+        await expect(self.page.locator("#reportTitle")).to_be_focused(timeout=900)
+        await expect(self.page.locator("#month")).to_have_text("0 kWh")
+        await expect(self.page.locator("#step")).to_be_hidden()
+        self.assertEqual(posts, ["setup"])
+
     async def test_ready_links_to_local_integrations_without_credentials(self):
         self.db.put(setup_pending=True)
         with patch("app.server.Connect.device_state", return_value="ready"):
             await self.data()
+            await expect(self.page.locator("#deviceState")).to_contain_text("Tab")
+            await expect(self.page.locator("#deviceState")).to_contain_text("Sensoren")
+            await expect(self.page.locator("#discover")).to_be_hidden()
             link = self.page.locator("#integrations")
-            await expect(link).to_be_visible()
-            await expect(link).to_have_attribute("href", "/config/integrations/dashboard")
-            await expect(link).to_have_attribute("rel", "noopener noreferrer")
-            await expect(self.page.locator("#deviceState")).to_contain_text("Entdeckt")
+            await expect(link).to_be_hidden()
             help_button = self.page.locator("#deviceHelp summary")
+            await expect(help_button).to_contain_text("Kein Tab", timeout=700)
             await expect(help_button).to_be_visible(timeout=700)
             await expect(self.page.locator("#installLinks")).to_be_hidden()
             await help_button.press("Enter")
+            await expect(link).to_be_visible()
+            await expect(link).to_have_attribute("href", "/config/integrations/dashboard")
+            await expect(link).to_have_attribute("rel", "noopener noreferrer")
             await expect(self.page.locator("#deviceHelp")).to_contain_text("Integration hinzufügen")
-            await expect(self.page.locator("#installLinks a")).to_have_count(2)
-            await expect(self.page.locator("#installLinks a").first).to_be_visible()
-            await expect(self.page.get_by_role("link", name="Anleitung ohne HACS")).to_have_attribute(
-                "href", "https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md#installation-ohne-hacs",
-                timeout=700,
+            await expect(self.page.get_by_role("link", name="Im Marketplace öffnen")).to_have_attribute(
+                "href", "https://my.home-assistant.io/redirect/marketplace_repository/"
+                "?owner=aliko100&repository=brunata-connect&category=integration",
+            )
+            await expect(self.page.get_by_role("link", name="Manuelle Installation")).to_have_attribute(
+                "href", "https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md"
+                "#manuelle-installation-der-integration",
             )
             await help_button.press("Enter")
             await expect(self.page.locator("#installLinks")).to_be_hidden()

@@ -56,6 +56,39 @@ class FirstRun(AioHTTPTestCase):
         await self.post("discover", 400)
         self.assertEqual((await self.client.get("/device/v1")).status, 401)
 
+    async def test_only_a_committed_first_import_starts_discovery(self):
+        with patch.object(self.service.discovery, "start") as announce:
+            with patch("app.portal.fetch", return_value=ROWS):
+                await self.service.sync("test", LOGIN)
+            for exc in (
+                portal.AuthError(),
+                TimeoutError(),
+                portal.FormatError("actual"),
+            ):
+                with patch("app.portal.fetch", side_effect=exc):
+                    await self.post("setup", **LOGIN)
+                    await self.service.job
+            announce.assert_not_called()
+            with patch("app.portal.fetch", return_value=ROWS):
+                await self.post("setup", **LOGIN)
+                await self.service.job
+                announce.assert_called_once_with()
+                self.assertEqual((await self.get())["setup"], "sensors")
+                await self.service.sync("manual", LOGIN)
+                announce.assert_called_once_with()
+
+    async def test_successful_legacy_repair_resumes_a_missing_announcement(self):
+        self.service.db.save(ROWS, NOW.isoformat(), "history")
+        self.service.db.put(calendar_version=0, login=LOGIN)
+        with patch.object(self.service.discovery, "start") as announce:
+            with patch("app.portal.fetch", return_value={("2026-03", False): 12}):
+                await self.service.sync("history", LOGIN)
+            announce.assert_not_called()
+            with patch("app.portal.fetch", return_value=ROWS):
+                await self.service.sync("history", LOGIN)
+            self.assertFalse(self.service.db.needs_repair)
+            announce.assert_called_once_with()
+
     async def test_one_action_imports_history_and_resume_goes_to_sensors(self):
         self.assertEqual((await self.get())["setup"], "login")
         event = asyncio.Event()

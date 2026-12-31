@@ -4,9 +4,11 @@
 
 Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth. Die App liest die Monatsansicht über Chromium und hält den Verlauf in SQLite. Die Geräteintegration stellt die ausgewählten Sensoren direkt in Home Assistant bereit.
 
-**App und Integration 0.3.0** · Gib zuerst den Portalzugang ein. Nach dem automatischen Import wählst du in Home Assistant die gewünschten Sensoren aus. Die App lädt verfügbare Lückenjahre nach und zeigt an, ob neue oder korrigierte Messwerte vorliegen. Der Monatsvergleich und die optionale Kostenschätzung bleiben erhalten.
+**[BRUNATA Connect 0.3.1 im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&repository=brunata-connect&category=integration)**
 
-**Beim Umstieg** endet die MQTT-Ausgabe. [Bisherige Sensoren und Automationen prüfen](brunata_connect/DOCS.md#umstieg-von-02x).
+Installiere die Integration und bestätige die Einrichtung der App. Melde dich im neuen Tab mit deinem BRUNATA-Zugang an. Nach dem Import wählst du im ersten Tab deine Sensoren aus.
+
+**Beim Umstieg von 0.2.x** endet die MQTT-Ausgabe. [Bisherige Sensoren und Automationen prüfen](brunata_connect/DOCS.md#umstieg-von-02x).
 
 - [Einrichtung, Migration und Rücknahme](brunata_connect/DOCS.md)
 - [Prüfprotokoll und offene Live-Tests](TESTS.md)
@@ -23,23 +25,22 @@ Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung
 | app/server.py | Ingress, Eingabeprüfung, Zeitplan, Sperre für parallele Aufträge und Fehlerbehandlung |
 | app/discovery.py | Verbindung über die Geräteerkennung des Supervisors mit separatem Leseschlüssel |
 | app/static | Deutsche Ingress-Oberfläche, Darstellung und interaktiver Monatsvergleich |
-| custom_components/brunata_connect | Optionale lokale Home-Assistant-Integration für ein Gerät mit wählbaren Sensoren |
+| custom_components/brunata_connect | Einrichtung, Verbindung und ein Gerät mit wählbaren Sensoren |
+| custom_components/brunata_connect/provision.py | Prüft die App-Quelle, verwendet vorhandene Installationen und lässt den Supervisor die App bei Bedarf installieren und starten |
 
 Der öffentlich zugängliche Login wird dynamisch geladen. Nach der Anmeldung liest die App zunächst die HTML-Antwort des Monatsvergleichs per HTTP. Bei nicht unterstützten Diagrammoptionen wertet sie die gerenderte Ansicht einschließlich SVG-Beschriftungen aus. Der Abruf lässt sich im Protokoll der App nachvollziehen. Der Client verwendet die bekannte [Anmeldung](https://online.brunata-koeln.de/legacy/login?returnUrl=/dashboard) und den [Monatsvergleich](https://online.brunata-koeln.de/legacy/Uvi/Nutzer/MonthCompare?mediumType=Heizung). Er sucht auch in eingebetteten Frames. Es werden keine internen Anmeldeanfragen nachgebaut.
 
 ## In Home Assistant installieren
 
-[Repository in Home Assistant hinzufügen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Faliko100%2Fbrunata-connect)
+Voraussetzungen sind Home Assistant OS mit Supervisor, Administratorzugriff, ein mit GitHub verbundener [Marketplace](https://www.home-assistant.io/integrations/marketplace/) und ein Portalzugang für Köln/Hürth. Den Marketplace gibt es ab Home Assistant 2026.11.
 
-Alternativ unter **Einstellungen → Apps → App-Store → ⋮ → Repositories** diese Adresse eintragen.
+Falls der Direktlink nicht funktioniert, füge unter **Einstellungen → Marketplace** die Adresse `https://github.com/aliko100/brunata-connect` als benutzerdefiniertes Repository hinzu. Wähle **Integration**. Die Einrichtung übernimmt nach deiner Bestätigung auch die App-Installation. [Vollständige Anleitung](brunata_connect/DOCS.md)
 
-`https://github.com/aliko100/brunata-connect`
-
-Anschließend **BRUNATA Connect** suchen und installieren. Der Store bezieht die veröffentlichte Fassung. Die [Anleitung](brunata_connect/DOCS.md) beschreibt den lokalen Test eines Entwicklungsstands, den Erstimport und die [Sensorauswahl](brunata_connect/DOCS.md#schritt-2--sensoren-auswählen).
+**Bereits 0.3.0 installiert?** Aktualisiere die App und die Integration und behalte deine Daten. [Hinweise zum Update](brunata_connect/DOCS.md#vorhandene-installationen)
 
 ## Entwicklung
 
-Zum lokalen Test genügt der einzelne Ordner brunata_connect. Der Dockerfile verwendet ein explizites Python-Basisimage und das Debian-Chromium der Zielarchitektur. Eine build.yaml wird dafür nicht benötigt.
+Für die Tests werden die Verzeichnisse `brunata_connect` und `custom_components` benötigt. Das Dockerfile verwendet ein explizites Python-Basisimage und das Debian-Chromium der Zielarchitektur.
 
 Bei Änderungen die Version in config.yaml erhöhen und CHANGELOG.md ergänzen. Das Repository und der App-Slug sollten stabil bleiben. Der Workflow baut und prüft beide Plattformen, ohne Pakete zu veröffentlichen.
 

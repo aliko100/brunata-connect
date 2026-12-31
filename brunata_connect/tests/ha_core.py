@@ -7,6 +7,7 @@ requests are local. Only the portal and Supervisor are test doubles.
 import asyncio
 import os
 import shutil
+import sys
 import tempfile
 from contextlib import ExitStack
 from datetime import UTC, datetime
@@ -23,6 +24,7 @@ from homeassistant.components.hassio.discovery import HassIODiscovery
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from test_provision import Supervisor, catalog
 
 from app.server import create
 
@@ -44,7 +46,7 @@ async def fresh_core(hass):
     await hass.async_start()
 
 
-async def exercise(hass, app, discovery, stack):
+async def exercise(hass, app, discovery, stack, guided):
     async def api(action=None, **values):
         if not action:
             return await (await app.get("/api")).json()
@@ -68,30 +70,91 @@ async def exercise(hass, app, discovery, stack):
             assert kwargs["allow_redirects"] is False
             return app.session.get(app.make_url("/device/v1"), **kwargs)
 
-    state = await api()
-    assert state["setup"] == "login"
-    await api("setup", email="test@example.org", password="fixture")
-    await wait_for("setup", "sensors")
-    await api("discover")
-    await wait_for("device_state", "ready")
-    assert len(discovery) == 1
-
-    supervisor = SimpleNamespace(
-        addons=SimpleNamespace(
-            addon_info=AsyncMock(return_value=SimpleNamespace(name="BRUNATA Connect"))
-        )
-    )
+    supervisor = Supervisor()
+    supervisor.pending = [catalog()]
+    supervisor.discovery = SimpleNamespace(list=AsyncMock(return_value=discovery))
+    # Explicit doubles for the Supervisor service and the internal app hostname.
     stack.enter_context(
         patch(
             "homeassistant.components.hassio.discovery.get_supervisor_client",
             return_value=supervisor,
         )
     )
+    stack.enter_context(
+        patch(
+            "homeassistant.components.hassio.get_supervisor_client",
+            return_value=supervisor,
+        )
+    )
+    stack.enter_context(
+        patch(
+            "custom_components.brunata_connect.async_get_clientsession",
+            return_value=DeviceSession(),
+        )
+    )
+    stack.enter_context(
+        patch(
+            "custom_components.brunata_connect.config_flow.async_get_clientsession",
+            return_value=DeviceSession(),
+        )
+    )
+    stack.enter_context(
+        patch("custom_components.brunata_connect.config_flow.POLL_INTERVAL", 0.05)
+    )
+    hass.config.components.add("hassio")
+    hass.config.internal_url = "http://ha.test:8123"
+    manager = hass.config_entries.flow
+    assert (await api())["setup"] == "login"
+    if guided:
+        init = await manager.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        assert init.get("step_id") == "confirm_app", init.get("reason")
+        # A browser can disappear without sending DELETE. A fresh explicit
+        # setup must recover the invisible user flow, without writing twice.
+        lost = init["flow_id"]
+        assert not supervisor.writes
+        init = await manager.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        assert init.get("step_id") == "confirm_app", init.get("reason")
+        assert init["flow_id"] != lost
+        assert len(manager.async_progress_by_handler(DOMAIN)) == 1
+        flow_id = init["flow_id"]
+        progress = await manager.async_configure(flow_id, {})
+        assert progress["type"] == "progress"
+        await hass.async_block_till_done()
+        external = await manager.async_configure(flow_id)
+        assert external["type"] == "external", external.get("reason")
+        assert external["url"] == f"http://ha.test:8123/app/{SLUG}"
+        assert supervisor.writes == [
+            ("add", "https://github.com/aliko100/brunata-connect"),
+            ("install", SLUG),
+            ("start", SLUG),
+        ]
+        supervisor.installed[SLUG].name = "BRUNATA Connect"
+        print("Consent, single install, start and protected app tab OK")
+    else:
+        supervisor.addon_info = AsyncMock(
+            return_value=SimpleNamespace(name="BRUNATA Connect")
+        )
+    await api("setup", email="test@example.org", password="fixture")
+    await wait_for("setup", "sensors")
+    await wait_for("device_state", "ready")
+    assert len(discovery) == 1
     view = HassIODiscovery(hass)
     await view.async_process_new(discovery[0])
+    if guided:
+        async with asyncio.timeout(5):
+            while manager.async_get(flow_id)["step_id"] != "ready":
+                await asyncio.sleep(0.01)
     await hass.async_block_till_done(wait_background_tasks=True)
-    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    flows = manager.async_progress_by_handler(DOMAIN)
     assert len(flows) == 1, "Expected exactly one discovery"
+    if guided:
+        assert flows[0]["flow_id"] == flow_id
+    else:
+        assert not supervisor.writes
     flow_id = flows[0]["flow_id"]
     result = await hass.config_entries.flow.async_configure(flow_id, None)
     assert result["type"] == "form"
@@ -100,12 +163,17 @@ async def exercise(hass, app, discovery, stack):
     selection = next(iter(form)).default()
     assert selection == ["last_month", "year_to_date"]
     assert len(next(iter(form.values())).config["options"]) == 7
-    stack.enter_context(
-        patch(
-            "custom_components.brunata_connect.async_get_clientsession",
-            return_value=DeviceSession(),
+    assert (await api())["setup"] == "sensors"
+    if guided:
+        resumed = await manager.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
-    )
+        assert resumed.get("step_id") == "user", resumed.get("reason")
+        assert resumed["flow_id"] != flow_id
+        assert len(manager.async_progress_by_handler(DOMAIN)) == 1
+        assert len(supervisor.writes) == 3
+        flow_id = resumed["flow_id"]
+        print("Lost setup tab recovered before consent and after import OK")
     result = await hass.config_entries.flow.async_configure(
         flow_id, {"sensors": selection}
     )
@@ -113,7 +181,8 @@ async def exercise(hass, app, discovery, stack):
     await hass.async_block_till_done()
     entry = result["result"]
     assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
-    assert (await api("finish_setup"))["device_connected"]
+    after = await api()
+    assert after["device_connected"] and after["setup"] == "done"
     print(
         "Portal import, Supervisor discovery, single sensor field and two defaults OK"
     )
@@ -209,7 +278,9 @@ async def main():
                     patch("app.discovery.URL", str(endpoint.make_url("/discovery")))
                 )
                 async with asyncio.timeout(45):
-                    await exercise(hass, app, messages, stack)
+                    await exercise(
+                        hass, app, messages, stack, "--discovery" not in sys.argv
+                    )
         finally:
             await hass.async_stop(force=True)
 

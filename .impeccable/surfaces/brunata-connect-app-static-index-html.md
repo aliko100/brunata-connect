@@ -17,7 +17,7 @@ Mode: Operate. Die bisherige Verbrauchsansicht wird erweitert. Wer am hellen Kü
 
 **STORY** Datenstand prüfen, Verbrauch und Schätzkosten einordnen, einen Monat mit dem Vorjahr vergleichen und bei Bedarf Tarif oder Zugang bearbeiten.
 
-**FIRST VIEWPORT** Kompakte Kopfzeile mit Verbrauch und Einstellungen. Abrufzeit und Aktion beim Titel. Letzter Messwert, Jahressumme, Veränderung und Kosten vor einem gemeinsamen, per Touch, Fokus und Maus lesbaren Jahresdiagramm. Beim Erststart zuerst der Portalzugang in einer Spalte. Nach dem automatischen Import folgt die Verbindung zur Sensorauswahl in Home Assistant. Tarif und Zeitplan stehen erst in der eingerichteten App.
+**FIRST VIEWPORT** Kompakte Kopfzeile mit Verbrauch und Einstellungen. Abrufzeit und Aktion beim Titel. Letzter Messwert, Jahressumme, Veränderung und Kosten vor einem gemeinsamen, per Touch, Fokus und Maus lesbaren Jahresdiagramm. Beim Erststart öffnet sich der einspaltige Portalzugang in einem eigenen Tab. Nach dem Import verweist die App auf die Sensorauswahl im ersten Tab. Nach dem ersten Sensorabruf erscheint die Übersicht. Tarif und Zeitplan stehen erst in der eingerichteten App.
 
 **FORM** Bestehende Anwendung und Markenwelt weiterentwickeln. seed: none (pinned) „Berücksichtige die visuelle Sprache von Home Assistant und entwickle eine eigenständige Produktidentität.“ „Priorisiere die wichtigsten Informationen.“
 

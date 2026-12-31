@@ -1,7 +1,18 @@
 {
   "config": {
     "flow_title": "Heizverbrauch",
+    "progress": {
+      "prepare": "App wird vorbereitet"
+    },
     "step": {
+      "confirm_app": {
+        "title": "BRUNATA Connect einrichten",
+        "description": "Darf Home Assistant die App für den Portalabruf installieren und starten? Bei Bedarf fügt Home Assistant die GitHub-Quelle **aliko100/brunata-connect** hinzu.\n\nDas kann einige Minuten dauern. Die Anmeldung öffnet sich in einem neuen Tab. Lass diesen Tab für die Sensorauswahl geöffnet."
+      },
+      "onboarding": {
+        "title": "Im BRUNATA-Portal anmelden",
+        "description": "Melde dich im neuen Tab bei BRUNATA Connect an. Falls kein Tab erscheint, wähle „Website öffnen“. Nach dem Import erscheint hier automatisch die Sensorauswahl."
+      },
       "user": {
         "title": "BRUNATA Connect",
         "description": "Welche Sensoren möchtest du in Home Assistant nutzen?",
@@ -13,11 +24,19 @@
     "error": {
       "no_sensors": "Wähle mindestens einen Sensor.",
       "cannot_connect": "Starte die App BRUNATA Connect und versuche es erneut.",
-      "invalid_auth": "Verbinde die App BRUNATA Connect erneut mit Home Assistant."
+      "invalid_auth": "Die bisherige Verbindung ist abgelaufen. Melde dich über die App erneut an."
     },
     "abort": {
       "already_configured": "Das Gerät ist bereits eingerichtet. Unter „Konfigurieren“ kannst du die Sensoren ändern.",
-      "no_app": "Öffne die App BRUNATA Connect und verbinde sie mit Home Assistant. Es darf nur eine Instanz der App laufen.",
+      "no_app": "Die automatische Einrichtung benötigt Home Assistant OS mit Supervisor.",
+      "no_url": "Home Assistant konnte die Adresse für die Anmeldung nicht bestimmen. Prüfe die Home-Assistant-URL unter Einstellungen → System → Netzwerk.",
+      "already_in_progress": "Die Einrichtung läuft bereits. Wechsle zurück zum geöffneten Dialog.",
+      "multiple_apps": "Mehrere BRUNATA-Apps oder Verbindungen gefunden. Prüfe unter Einstellungen → Apps, dass nur eine Installation vorhanden ist.",
+      "repository_failed": "Die App-Quelle konnte nicht bestätigt werden. Prüfe den Zugriff auf GitHub und die BRUNATA-Quelle im App-Store. Starte die Einrichtung danach erneut.",
+      "install_failed": "Die App konnte nicht installiert werden. Prüfe den freien Speicher und das Supervisor-Protokoll. Starte die Einrichtung danach erneut.",
+      "update_required": "Aktualisiere die App BRUNATA Connect auf mindestens 0.3.1 und starte die Einrichtung erneut.",
+      "start_failed": "Die App ist noch nicht erreichbar. Prüfe unter Einstellungen → Apps → BRUNATA Connect das Protokoll und versuche es erneut.",
+      "onboarding_timeout": "Die Anmeldung hat zu lange gedauert. Prüfe den Import in der App. Öffne anschließend BRUNATA Connect unter Geräte & Dienste erneut.",
       "invalid_discovery": "Die App konnte nicht bestätigt werden.",
       "reconnected": "Die App ist wieder verbunden. Deine Sensoren bleiben erhalten.",
       "cannot_connect": "Starte die App BRUNATA Connect und versuche es erneut.",

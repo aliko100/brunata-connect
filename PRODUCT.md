@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Menschen mit einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth prüfen in Home Assistant ihren Heizverbrauch. Beim ersten Start geben sie den Portalzugang ein. Nach dem Import wählen sie die gewünschten Sensoren in Home Assistant aus. Zeitplan und Tarif bleiben in den Einstellungen.
+Menschen mit einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth prüfen in Home Assistant ihren Heizverbrauch. Im Marketplace starten sie die Einrichtung. Nach der Zustimmung zur App-Installation geben sie ihren Portalzugang in der App ein. Die Sensorauswahl erscheint nach dem Import im ursprünglichen Home-Assistant-Dialog. Zeitplan und Tarif bleiben in den Einstellungen.
 
 ## Product Purpose
 

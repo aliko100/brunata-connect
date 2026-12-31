@@ -181,8 +181,8 @@ main.wizard {max-width:36rem}
 #devicePanel {font-size:var(--text-sm); display:grid; gap:var(--space-4)}
 #devicePanel a {display:inline-flex; align-items:center; min-height:44px; font-weight:var(--weight-action)}
 #installLinks {column-gap:var(--space-4); row-gap:0}
-#integrations {background:var(--accent); color:var(--surface); padding:var(--space-2) var(--space-4); border:1px solid transparent; border-radius:var(--radius-control)}
-#importResult {color:var(--text)}
+#deviceActions #integrations {background:var(--accent); color:var(--surface); padding:var(--space-2) var(--space-4); border:1px solid transparent; border-radius:var(--radius-control)}
+.wizard #deviceState:not(.error) {color:var(--text)}
 #importPanel .actions {margin-top:var(--space-5)}
 summary {min-height:44px; padding-block:var(--space-3)}
 /* Lange Beträge erhalten auch bei maximaler Seitenbreite zwei Spalten. */

@@ -1,17 +1,19 @@
 # Prüfprotokoll
 
-## App und Integration 0.3.0 · 31. Dezember 2026
+## App und Integration 0.3.1 · 31. Dezember 2026
 
-**137 lokale Tests und der Starttest bestanden.** Eine frische Python-3.12-Umgebung enthält ausschließlich die in der App benötigten Pakete. Die gesamte Prüfung verwendet synthetische Zugangsdaten und Messwerte. Für den zusätzlichen Integrationstest läuft echter Home Assistant Core 2026.12.3 in einem eigenen temporären Verzeichnis. Portal und Supervisor sind simuliert. Eine Installation auf der Zielhardware ist damit noch offen.
+**173 lokale Tests und der Starttest bestanden.** Für die App wurde eine frische Python-3.12-Umgebung verwendet. Die zusätzlichen Integrationstests liefen mit Home Assistant Core 2026.12.3 in eigenen temporären Verzeichnissen. Konten und Messwerte sind synthetisch. Portal und Supervisor wurden simuliert. Die Prüfung auf der Zielhardware bleibt offen.
 
 | Bereich | Geprüft |
 | --- | --- |
-| Neuinstallation | Nur Anmeldung beim ersten Start, automatischer Erstimport, Wiedereinstieg nach Unterbrechung, falsches Passwort, erneuter Versuch, Abschluss und Neustart |
+| Marketplace | Erkennung des Integrationsordners, Laden in einem laufenden Core, Bestätigung vor Änderungen, Prüfung der Quelle, einmalige Installation und Start, vorhandene oder veraltete App, Zeitgrenzen und Fehler |
+| Neuinstallation | Anmeldung im eigenen Tab, automatischer Erstimport, Wiederaufnahme bei verlorenem Tab, falsches Passwort, erneuter Versuch und Abschluss beim ersten Sensorabruf |
 | Parallelität | Zweiter Anmeldeversuch während eines Imports, verspätete HTTP-Anfrage, Reset während der Verbindung, Neuladen und unveränderte Eingaben |
 | Messwerte | Echte Nullen, aktive Altjahre, fehlende Monate, Korrekturen, neue Messwerte, Prognosekennzeichen bei gleichzeitig vorhandenem SVG und Highcharts, Kalenderwechsel und Rollback |
 | Verbindungsaufbau | Berechtigter App-Slug, kein Leseschlüssel im Ingress, Ablehnung unberechtigter Abrufe und Weiterleitungen, Widerruf, gleicher Schlüssel nach Wiederanmeldung beim Supervisor |
 | Home Assistant | Ein Gerät, zwei voreingestellte Sensoren, alle sieben aktivieren, auf zwei reduzieren, Zustände und Gerätezuordnung prüfen, erneute Erkennung und Neuladen ohne Duplikate |
-| Browser | Chromium und WebKit, 117 und 101 Aufnahmen mit axe-core. Zusätzlich wurde der native Sensordialog im Home-Assistant-Frontend bei acht Breiten in beiden Farbschemata geprüft. [Visuelle Abnahme](docs/qa/2026-12-31-sensoren.md) |
+| Update | Eine Testinstallation mit 0.3.0 einrichten und mit 0.3.1 in einem zweiten Prozess starten. Gerätezuordnung, ausgewählte Sensoren, Entitäts-IDs, Messwerte und Leseschlüssel blieben erhalten. |
+| Browser | 116 Aufnahmen in Chromium und 100 in WebKit mit axe-core. Weitere 67 Aufnahmen im Home-Assistant-Frontend und in der eingebetteten App. [Visuelle Abnahme und Grenzen](docs/qa/2026-12-31-marketplace.md) |
 | Betrieb | Reale lokale HTTP-Server, relativer Ingress-Sitzungspfad, isolierte Einbettung, gesperrter Browserspeicher, Sichtbarkeit des erneuten Versuchs, Zeitzonen und begrenzte Wiederholungen |
 
 ### Lokal wiederholen
@@ -26,7 +28,7 @@ python -m playwright install chromium webkit
 python -m unittest discover -s tests -v
 node --check app/static/app.js
 node --check app/static/chart.js
-ruff check --select E9,F,I,B app tests
+ruff check --select E9,F,I,B app tests ../custom_components
 git diff --check
 ```
 
@@ -47,9 +49,10 @@ Dieser gesonderte Test läuft in einer zweiten virtuellen Umgebung mit Python 3.
 python3.14 -m venv .venv/ha
 .venv/ha/bin/python -m pip install homeassistant==2026.12.3 aiohasupervisor==0.11.0 playwright==1.66.1
 PYTHONPATH=. .venv/ha/bin/python tests/ha_core.py
+PYTHONPATH=. .venv/ha/bin/python tests/ha_core.py --discovery
 ```
 
-Der Test prüft die einzige Formularauswahl, die Voreinstellungen, zwei, sieben und wieder zwei Sensoren, eine echte Null, unvollständiges Vorjahr, Geräteeintrag, erneute Erkennung und Neuladen.
+Der erste Lauf beginnt vor der Bestätigung und prüft die einmalige Bereitstellung sowie die Wiederaufnahme bei geschlossenem Tab. Mit `--discovery` beginnt die Einrichtung bei einer vorhandenen App. Beide Wege prüfen das einzige Auswahlfeld, die Voreinstellungen, zwei, sieben und wieder zwei Sensoren, eine echte Null, ein unvollständiges Vorjahr, Geräteeintrag, erneute Erkennung und Neuladen.
 
 ### Visuelle Prüfung mit eigenen Testverzeichnissen
 
@@ -71,7 +74,7 @@ Lokaler Chrome, WebKit und der Originalcode von Home Assistant Core laufen hier 
 
 ### Frühere Stände
 
-Der [Designbericht zu 0.2.1](docs/qa/2026-12-31-designreview.md) beschreibt den vorherigen Einrichtungsweg. Die folgenden Ergebnisse zu 0.1.0 gelten nur für die damalige Version.
+Die Berichte zu [0.3.0](docs/qa/2026-12-31-sensoren.md) und [0.2.1](docs/qa/2026-12-31-designreview.md) beschreiben die vorherigen Einrichtungswege. Die folgenden Ergebnisse zu 0.1.0 gelten nur für die damalige Version.
 
 ## Historisches Prüfprotokoll · 21. Dezember 2026
 
@@ -112,5 +115,5 @@ Der historische Browser-Test verwendete standardmäßig ein simuliertes Diagramm
 - [ ] Normalen Login mit eigenem Konto einschließlich Weiterleitungen und eventuell zusätzlicher Bestätigung testen. Niemals Zugangsdaten in Issues einfügen.
 - [ ] In der geschützten Ansicht Jahresauswahl, Frames, Schalter für kumulierte und witterungsbereinigte Werte, Zuordnung zur Wohnung, kWh und Sternchen an den tatsächlichen Portalwerten prüfen.
 - [ ] Alle sichtbaren Jahre mit dem Portal vergleichen. Den Test bei fehlendem Monat, Nullwert, Prognose und einer Korrektur wiederholen. Auf Zeitverzögerung beim Umschalten achten.
-- [ ] App und passende Integration auf einer frischen Installation einrichten. Ein einziges Gerät mit den gewählten Entitäten, Einheiten, Erkennung nach Neustart und Änderung der Auswahl prüfen.
+- [ ] In einem frischen Home Assistant OS die Integration über den Marketplace hinzufügen. App-Installation bestätigen, im zweiten Tab anmelden und im ersten Tab Sensoren wählen. Ein einziges Gerät mit den gewählten Entitäten, Einheiten, Erkennung nach Neustart und Änderung der Auswahl prüfen.
 - [ ] Kontrolltermin bei vorhandenem Vormonat sowie Verhalten bei verzögerten Portalwerten und nach einer Verbindungsunterbrechung beobachten.

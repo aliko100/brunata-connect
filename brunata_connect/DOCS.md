@@ -1,49 +1,45 @@
 # Installation und Betrieb
 
-## Vor dem ersten Start
+## Eine Einrichtung über den Marketplace
 
-Du brauchst Home Assistant OS mit Supervisor und einen Zugang zum BRUNATA-METRONA-Portal Köln/Hürth. Die App importiert monatliche Heizenergie für eine Wohnung in kWh. Einzelne Heizkörper sind in dieser Ansicht nicht enthalten.
+Du brauchst Home Assistant OS mit Supervisor, Administratorzugriff und ein Konto im BRUNATA-METRONA-Portal Köln/Hürth. BRUNATA Connect liest den monatlichen Heizverbrauch einer Wohnung in kWh. Einzelne Heizkörper sind in dieser Ansicht nicht enthalten.
 
-Für die Sensoren gehören zwei Teile zusammen. Die **App** liest das Portal und zeigt den Verlauf. Die **Integration** legt in Home Assistant das Gerät mit den ausgewählten Sensoren an. Verwende beide in Version **0.3.0**. Die Verbrauchsübersicht funktioniert schon vor dem Verbinden.
+**Beginne im [Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&repository=brunata-connect&category=integration).** Ab Home Assistant 2026.11 findest du ihn unter **Einstellungen → Marketplace**. Für ein [eigenes Repository](https://www.home-assistant.io/integrations/marketplace/#custom-repositories) benötigt der Marketplace eine GitHub-Verbindung. Eine Aufnahme in den öffentlichen Katalog ist für die Installation über den Link nicht nötig.
 
-Bei einem Update oder einer Neuinstallation mit vorhandenen Daten zuerst eine [Sicherung](#sicherheit-backups-und-rücknahme) anlegen. Den bisherigen Übertragungsweg erläutert der [Hinweis zum Umstieg](#umstieg-von-02x).
+1. Installiere **BRUNATA Connect** als **Integration**. Falls der Link das Projekt nicht direkt öffnet, füge unter **Einstellungen → Marketplace** die GitHub-Adresse `https://github.com/aliko100/brunata-connect` als benutzerdefiniertes Repository hinzu. Starte Home Assistant neu, falls er dich dazu auffordert.
+2. Öffne die Einrichtung. Falls du sie geschlossen hast, wähle **Einstellungen → Geräte & Dienste → Integration hinzufügen → BRUNATA Connect**. Bestätige, dass Home Assistant bei Bedarf die App-Quelle hinzufügen und die App installieren und starten darf. Das kann einige Minuten dauern. Lass diesen Tab geöffnet.
+3. Im neuen Tab öffnet sich die App. Falls dein Browser den Tab blockiert, wähle **Website öffnen**. Gib den Benutzernamen oder die E-Mail-Adresse und das Passwort für das BRUNATA-Portal ein. Wähle **Anmelden und importieren**. Die App speichert die Zugangsdaten lokal und importiert die verfügbaren Jahre.
+4. Wechsle nach dem Import zurück zum ersten Tab. Dort erscheint die **Sensorauswahl** automatisch. Wähle mindestens einen Sensor aus und bestätige mit **OK**. Monats- und Jahresverbrauch sind vorausgewählt. Home Assistant bietet anschließend die Zuordnung zu einem Bereich an.
+5. Die geöffnete App wechselt nach dem ersten Sensorabruf zur Verbrauchsübersicht. Prüfe Messmonat, kWh und den nächsten Abruf. In den Einstellungen der App findest du den Heiztarif, den Zeitplan und die Darstellung.
 
-## Installation als benutzerdefiniertes Repository
+Die Integration legt ein Gerät mit den ausgewählten Sensoren an. Die App übernimmt den Portalzugriff, die lokale Historie und die Verbrauchsübersicht. Der Supervisor vermittelt einen Leseschlüssel. Du musst keinen Code kopieren und kein zweites Repository von Hand im App-Store eintragen. Im laufenden Betrieb bleiben App und Integration getrennt aktualisierbar.
 
-1. Verwende die Adresse `https://github.com/aliko100/brunata-connect`. Ein lokaler Mac-Pfad oder ein ZIP-Link genügt für diese Installationsart nicht.
-2. Gehe als Administrator zu **Einstellungen → Apps → App-Store**. In älteren Versionen heißt der Bereich Add-ons.
-3. Öffne das Menü oben rechts und wähle **Repositories**. Füge die Git-URL hinzu, schließe das Fenster und aktualisiere den Store.
-4. Öffne **BRUNATA Connect → Installieren**. Der Supervisor baut das Image lokal. Für Debian, Chromium und die Python-Pakete werden Internetzugriff, freier Speicher und beim ersten Build etwas Zeit benötigt.
-5. Aktiviere **Beim Booten starten** und **Watchdog**. Aktiviere auf Wunsch **In der Seitenleiste anzeigen**. Starte die App und öffne die Weboberfläche. Der Schutzmodus bleibt aktiv. Es muss kein Port freigegeben werden.
+## Vorhandene Installationen
 
-## Lokaler Test ohne Git-Server
+- **0.3.0 ist bereits eingerichtet.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme). Aktualisiere die App unter **Einstellungen → Apps** und die Integration im Marketplace auf **0.3.1**. Starte Home Assistant nach dem Update der Integration neu. Bestehende Geräte und die Sensorauswahl bleiben erhalten. Die App muss nicht gelöscht werden.
+- **Nur die App ist vorhanden.** Aktualisiere sie auf 0.3.1 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
+- **Ältere Version mit MQTT.** Beachte vor dem Wechsel den [Hinweis zum Umstieg](#umstieg-von-02x).
 
-Entpacke das lokale Installationspaket. Kopiere den Ordner **brunata_connect** über einen vorhandenen Zugriff auf die Home-Assistant-Freigabe **addons**. Im System muss die Datei `/addons/brunata_connect/config.yaml` liegen. Aktualisiere den App-Store und installiere unter **Lokale Apps**. Fahre ab Schritt 5 fort.
+Zum Ändern der Sensorauswahl öffne **Einstellungen → Geräte & Dienste → BRUNATA Connect → Konfigurieren**. Abgewählte Sensoren werden aus dem Gerät entfernt. Prüfe vor dem Abwählen, ob eine Automation oder ein Dashboard den Sensor nutzt.
 
-Lokale und per Git installierte Apps erhalten verschiedene Supervisor-IDs. Betreibe sie nicht gleichzeitig. Sichere vor einem Wechsel den Verlauf. Eine automatische Übernahme zwischen diesen Installationsarten ist nicht implementiert.
+## Wenn die Einrichtung unterbrochen wurde
 
-## Schritt 1 · Portalzugang einrichten
+- **Falsches Passwort oder abgebrochener Import.** Korrigiere im App-Tab die Anmeldung. Wähle nach einer Unterbrechung **Erneut versuchen** oder **Zugang ändern**. Die Sensorauswahl erscheint erst nach einem erfolgreichen Import.
+- **Erster Tab geschlossen.** Gehe zu **Einstellungen → Geräte & Dienste**. Richte BRUNATA Connect unter **Entdeckt** ein oder suche über **Integration hinzufügen** nach BRUNATA Connect. Bei einem laufenden Build warte, bis die Installation abgeschlossen ist. Nach 30 Minuten endet das Warten auf die Anmeldung. Du kannst die Einrichtung erneut öffnen.
+- **App-Tab geschlossen.** Wähle im ersten Tab **Website öffnen**. Alternativ öffne unter **Einstellungen → Apps → BRUNATA Connect** die Weboberfläche. Über **Zum Verbrauch** kannst du den Verlauf auch schon vor der Auswahl ansehen.
+- **Die Verbindung schlägt fehl.** Prüfe, ob die App läuft und der Import abgeschlossen ist. Nutze bei einem Verbindungsfehler **Erneut verbinden**. Bei einer abgelaufenen Verbindung melde dich erneut über die App an.
+- **Quelle oder Installation fehlt.** Der Supervisor benötigt Zugang zu GitHub und für den lokalen Build Internetzugriff sowie freien Speicherplatz. Die App unterstützt AMD64 und ARM64. Die erwartete Quelle heißt genau `https://github.com/aliko100/brunata-connect`. Eine abweichende Adresse kann eine andere App-ID ergeben. Prüfe den App-Store und das Supervisor-Protokoll. Bei veralteten Katalogdaten kann der Assistent den App-Store einmal aktualisieren.
+- **Mehrere Installationen.** Eine lokale App und eine aus dem Git-Repository haben unterschiedliche Datenverzeichnisse. Prüfe vor dem Wechsel die Sicherung und welche Instanz deine Daten enthält. Es erfolgt keine automatische Übernahme zwischen diesen Instanzen.
 
-1. Öffne die Weboberfläche der App und gib deinen Benutzernamen oder deine E-Mail-Adresse und dein Passwort ein.
-2. Wähle **Anmelden und importieren**. Die App speichert die Zugangsdaten lokal und lädt die verfügbaren Jahre. Das kann einige Minuten dauern. Nach dem Neuladen der Seite siehst du den aktuellen Schritt.
-3. Bei falschen Zugangsdaten korrigiere die Anmeldung. Nach einer Unterbrechung wähle **Erneut versuchen** oder **Zugang ändern**. Bei Erfolg erscheint der zuletzt gemessene Monat.
-4. Über **Zum Verbrauch** kannst du bereits den Verlauf prüfen. Die Sensoreinrichtung lässt sich jederzeit unter **Einstellungen → Sensoren für Home Assistant** fortsetzen.
+<a id="installation-ohne-hacs"></a>
 
-## Schritt 2 · Sensoren auswählen
+### Manuelle Installation der Integration
 
-1. Wähle in der App **Integration in HACS öffnen**. Lade **BRUNATA Connect** als Integration herunter. Falls nötig, füge in HACS unter **Benutzerdefinierte Repositories** das Repository `https://github.com/aliko100/brunata-connect` als **Integration** hinzu. Die [Anleitung von HACS](https://www.hacs.xyz/docs/faq/custom_repositories/) beschreibt den Vorgang. Alternativ ist eine [Installation ohne HACS](#installation-ohne-hacs) möglich.
-2. **Starte Home Assistant neu.** Öffne die App wieder und wähle **Verbindung starten**. Die App gibt dem Supervisor einen lokalen Leseschlüssel. Du brauchst keinen Code einzugeben.
-3. Wähle **Geräte & Dienste öffnen**. Richte **BRUNATA Connect** unter **Entdeckt** ein. Fehlt der Eintrag, wähle **Integration hinzufügen → BRUNATA Connect**. Falls die Integration gar nicht erscheint, prüfe die Installation, den Neustart und ob genau eine App läuft.
-4. Markiere mindestens einen Sensor. Der Verbrauch des letzten gemessenen Monats und der Verbrauch seit Januar sind vorausgewählt. Bestätige die Auswahl. Alle gewählten Sensoren gehören zu einem Gerät.
-5. Kehre über **Zum Verbrauch** zur Übersicht zurück. Prüfe den Messmonat, die kWh und den nächsten Abruf. In den Einstellungen der App findest du den Heiztarif, den Zeitplan und die Darstellung.
+Falls der Marketplace nicht verfügbar ist, lade das [Repository als ZIP](https://github.com/aliko100/brunata-connect/archive/refs/heads/main.zip) herunter und entpacke es. Kopiere den Ordner `custom_components/brunata_connect` mit seinen Unterordnern in das Konfigurationsverzeichnis von Home Assistant. Die Datei `/config/custom_components/brunata_connect/manifest.json` muss dort direkt neben `__init__.py` liegen. Starte Home Assistant neu und beginne bei **Integration hinzufügen** in Schritt 2.
 
-Zum Ändern der Auswahl öffne **Einstellungen → Geräte & Dienste → BRUNATA Connect → Konfigurieren** in Home Assistant. Abgewählte Sensoren werden aus dem Gerät entfernt. Prüfe vor dem Abwählen, ob eine Automation oder ein Dashboard den Sensor nutzt.
+### Lokaler App-Test
 
-### Installation ohne HACS
-
-1. Lade das [Repository als ZIP](https://github.com/aliko100/brunata-connect/archive/refs/heads/main.zip) herunter und entpacke es.
-2. Kopiere nur den Ordner `custom_components/brunata_connect` mit seinen Unterordnern in das Konfigurationsverzeichnis von Home Assistant. Die Datei `/config/custom_components/brunata_connect/manifest.json` muss dort direkt neben `__init__.py` liegen.
-3. Starte Home Assistant neu, öffne die App und wähle **Verbindung starten**. Fahre in [Schritt 2](#schritt-2--sensoren-auswählen) bei **Geräte & Dienste öffnen** fort.
+Für einen isolierten Entwicklungstest kopiere den App-Ordner `brunata_connect` in die Home-Assistant-Freigabe `addons`. Die Datei `/addons/brunata_connect/config.yaml` muss direkt im App-Ordner liegen. Aktualisiere den App-Store, installiere unter **Lokale Apps** und öffne anschließend die Einrichtung der Integration. Betreibe keine zweite App desselben Projekts parallel.
 
 ### Verfügbare Sensoren
 
@@ -123,7 +119,7 @@ Die Monatsnamen auf der Diagrammachse haben Vorrang bei der Auswertung im Browse
 
 **Mit 0.3.0 endet die MQTT-Unterstützung vollständig.** Bisherige MQTT-Entitäten erhalten keine neuen Werte. Gespeicherte Nachrichten und vorhandene Geräte bleiben auf deinem System bestehen. Der letzte angezeigte Wert einer alten Entität kann deshalb veraltet sein.
 
-Bei einem normalen App-Update bleiben Portalzugang, Zeitplan, Heiztarif und Verlauf bestehen. Eine frische Installation startet mit einer leeren Datenbank. Installiere oder aktualisiere die zugehörige Integration und folge [Schritt 2](#schritt-2--sensoren-auswählen). Kontrolliere zuletzt die verwendeten Entitäts-IDs in deinen Dashboards und Automationen. Die neuen Sensoren können andere IDs haben als die bisherigen.
+Bei einem normalen App-Update bleiben Portalzugang, Zeitplan, Heiztarif und Verlauf bestehen. Eine frische Installation startet mit einer leeren Datenbank. Installiere oder aktualisiere die zugehörige Integration und folge der [Einrichtung](#eine-einrichtung-über-den-marketplace). Kontrolliere zuletzt die verwendeten Entitäts-IDs in deinen Dashboards und Automationen. Die neuen Sensoren können andere IDs haben als die bisherigen.
 
 ## Sicherheit, Backups und Rücknahme
 

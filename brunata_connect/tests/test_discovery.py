@@ -18,7 +18,7 @@ class Discovery(AioHTTPTestCase):
     async def get_application(self):
         self.requests = []
         self.deleted = []
-        self.fail = False
+        self.fail_registration = False
         self.redirected = False
         self.hold = asyncio.Event()
         self.hold.set()
@@ -28,7 +28,7 @@ class Discovery(AioHTTPTestCase):
                 (request.headers.get("Authorization"), await request.json())
             )
             await self.hold.wait()
-            if self.fail:
+            if self.fail_registration:
                 raise web.HTTPFound(location="/unexpected")
             return web.json_response({"result": "ok", "data": {"uuid": ID}})
 
@@ -76,6 +76,50 @@ class Discovery(AioHTTPTestCase):
             "/device/v1", headers={"Authorization": "Bearer " + token}
         )
 
+    async def test_automatic_handoff_ends_on_authenticated_sensor_read(self):
+        await self.post("reset")
+        status = await self.status()
+        with patch("app.portal.fetch", return_value={("2023-12", False): 0}):
+            response = await self.client.post(
+                "/api",
+                headers={"X-CSRF": status["csrf"]},
+                json={
+                    "action": "setup",
+                    "email": "test@example.org",
+                    "password": "test",
+                },
+            )
+            self.assertEqual(response.status, 200)
+            await self.service.job
+        self.assertIsNotNone(self.service.discovery.job)
+        await self.service.discovery.job
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual((await self.status())["device_state"], "ready")
+        self.assertEqual((await self.sensor("wrong")).status, 401)
+        self.assertEqual((await self.status())["setup"], "sensors")
+        key = self.requests[0][1]["config"]["token"]
+        response = await self.sensor(key)
+        self.assertEqual((await response.json())["last_month"], 0)
+        self.assertEqual((await self.status())["setup"], "done")
+        self.assertFalse(self.service.db.get("setup_pending"))
+
+    async def test_resume_imported_app_after_restart_without_manual_link(self):
+        from app.model import Store
+
+        db = Store(":memory:")
+        db.save({("2024-01", False): 3}, "2024-02-01T10:00:00+01:00", "history")
+        db.put(setup_pending=True)
+        with patch("app.server.Store", return_value=db):
+            app = create(":memory:", "127.0.0.1")
+        async with TestClient(TestServer(app)) as restarted:
+            for _ in range(50):
+                state = await (await restarted.get("/api")).json()
+                if state["device_state"] != "connecting":
+                    break
+                await asyncio.sleep(0.01)
+            self.assertEqual(state["device_state"], "ready")
+            self.assertEqual(len(self.requests), 1)
+
     async def test_only_trusted_supervisor_sees_key_and_reset_revokes_it(self):
         self.assertEqual((await self.status())["device_state"], "idle")
         self.assertEqual(self.requests, [])
@@ -114,7 +158,7 @@ class Discovery(AioHTTPTestCase):
         self.assertEqual((await self.sensor(key)).status, 401)
 
     async def test_error_is_recoverable_without_portal_retry_or_redirect(self):
-        self.fail = True
+        self.fail_registration = True
         with self.assertLogs("brunata", level="WARNING") as emitted:
             await self.post("discover")
             await self.service.discovery.job
@@ -126,7 +170,7 @@ class Discovery(AioHTTPTestCase):
         self.assertNotIn(SUPERVISOR, str(emitted.output))
         key = self.requests[0][1]["config"]["token"]
         self.assertNotIn(key, str(emitted.output))
-        self.fail = False
+        self.fail_registration = False
         await self.post("discover")
         await self.service.discovery.job
         self.assertEqual(self.requests[1], self.requests[0])
