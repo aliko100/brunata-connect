@@ -1,0 +1,12 @@
+{
+  "domain": "brunata_connect",
+  "name": "BRUNATA Connect",
+  "codeowners": ["@aliko100"],
+  "config_flow": true,
+  "documentation": "https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/aliko100/brunata-connect/issues",
+  "requirements": [],
+  "version": "0.2.0"
+}

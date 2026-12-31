@@ -1,0 +1,259 @@
+#chart {
+  display: block;
+  container: chart / inline-size;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.chart-heading, .chart-legend, #chart .key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chart-heading { justify-content: space-between }
+.chart-heading h2 { font-size: var(--text-title); margin: 0 }
+#chartyear { min-height: 44px; width: auto }
+.chart-legend {
+  margin-block: var(--space-2) var(--space-3);
+  column-gap: var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+#chart .key { gap: 6px; flex-wrap: nowrap; font-size: inherit; color: inherit }
+#chart .sample { display: inline-grid; place-items: center; width: 14px; height: 14px }
+#chart .actual, #chart .prior, #chart .forecast {
+  --ink-series: var(--chart-actual);
+  background: var(--ink-series);
+  border-radius: 2px 2px 0 0;
+}
+#chart .prior { --ink-series: var(--chart-prior) }
+#chart .sample.prior { width: 8px }
+#chart .forecast {
+  --ink-series: var(--chart-forecast);
+  background: repeating-linear-gradient(-45deg, var(--ink-series) 0 2px, var(--soft) 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--ink-series);
+}
+#chart .forecast.prior { --ink-series: var(--chart-prior) }
+.chart-plot {
+  padding-inline-end: .5rem;
+  --plot-height: 14rem;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding-block: 2.25rem 0;
+}
+.chart-axis {
+  min-width: 2rem;
+  position: relative;
+  height: var(--plot-height);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+}
+#chart .tick, #chart .unit, #bars .month-label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 450;
+}
+.chart-axis .unit { position: absolute; bottom: calc(100% + .875rem); right: 0 }
+.chart-axis .tick { position: relative; line-height: 0 }
+.chart-axis .tick::after {
+  content: "";
+  position: absolute;
+  left: calc(100% + var(--space-2));
+  top: 0;
+  width: calc(100cqi - 100% - var(--space-2) - .5rem);
+  border-top: 1px solid var(--line);
+}
+.chart-axis .tick:last-child::after { border-color: var(--control-border) }
+#bars {
+  container: months / inline-size;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+}
+#bars button {
+  position: relative;
+  display: block;
+  background: transparent;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline-offset: -2px;
+}
+#bars button.selected {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+#bars button:focus-visible { outline: 2px solid var(--focus) }
+#bars .pair {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  gap: clamp(1px, .42cqi, 5px);
+  height: var(--plot-height);
+}
+#bars .column {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 40%;
+  max-width: 36px;
+}
+#bars .column.prior { width: 23%; max-width: 20px }
+#chart :is(.zero,.missing,.open)::after {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  color: var(--ink-series, var(--muted));
+}
+#bars :is(.zero,.missing,.open)::after {
+  position: absolute;
+  width: min(9px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  background: var(--surface);
+}
+#chart .zero::after { border: 2px solid currentColor; border-radius: 50% }
+#chart .forecast.zero::after { border-style: dashed }
+#chart .missing::after {
+  background: linear-gradient(45deg, transparent 40%, currentColor 40% 60%, transparent 60%),
+              linear-gradient(-45deg, transparent 40%, currentColor 40% 60%, transparent 60%);
+}
+#chart .open::after { height: 2px; background: currentColor }
+#bars .month-label {
+  grid-template-columns: max-content;
+  justify-content: center;
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  padding-top: .25rem;
+}
+#bars .selected .month-label { color: var(--accent); font-weight: 700 }
+.chart-reader, #chart [role=tooltip]:not([hidden]) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
+}
+.chart-reader {
+  margin-top: var(--space-2);
+  padding-block: var(--space-2);
+  min-height: 3rem;
+  text-align: center;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+#chart [role=tooltip] { flex-wrap: wrap; row-gap: 0 }
+#chart [role=tooltip] strong { font-size: inherit }
+#chart [role=tooltip] span { color: inherit; font-size: inherit }
+#chart .chart-reader button {
+  display: none;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--accent);
+  background: transparent;
+}
+#chart .chart-reader button:is(:hover,:active) { background: var(--soft) }
+#chart .chart-reader svg { margin: 0 }
+#chart details { padding: 0; border-top: 1px solid var(--line); margin-top: var(--space-2) }
+#chart summary { color: var(--accent); min-height: 44px; padding-block: var(--space-3) }
+#chart table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+#chart :is(th,td) {
+  padding: var(--space-2) 2px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+#chart th:first-child { width: 30%; text-align: left }
+@container chart (max-width: 42rem) {
+  .chart-plot { --plot-height: 11rem }
+  .chart-reader { justify-content: space-between; gap: 0; min-height: 5.5rem }
+  #chart .chart-reader button { display: flex }
+  #chart [role=tooltip]:not([hidden]) { flex-direction: column; gap: 0 }
+  .chart-legend { column-gap: var(--space-3) }
+}
+/* Keep each pair connected to its button while giving the label a wider
+   touch target than a single column. Alternate rows never share a target. */
+@container months (max-width: 27rem) or (width < 528px) {
+  #bars button {
+    --offset: calc(var(--plot-height) + var(--space-2));
+    justify-self: center;
+    max-width: none;
+    width: clamp(24px, 16.66cqi, max(44px, 2rem));
+    height: max(44px, 1.75rem);
+    align-self: start;
+    margin-top: var(--offset);
+  }
+  #bars button:nth-child(even) { --offset: calc(var(--plot-height) + var(--space-2) + max(44px, 1.75rem)) }
+  #bars .month-label { padding: 0; height: 100% }
+  #bars .pair {
+    position: absolute;
+    top: calc(-1 * var(--offset));
+    left: calc(50% - 100cqi / 24);
+    width: calc(100cqi / 12);
+  }
+  #bars .selected .pair { background: color-mix(in srgb, var(--accent) 9%, transparent) }
+  #bars .column { width: 46% }
+  #bars .column.prior { width: 28% }
+}
+
+/* When even staggered labels collide, switch to a chronological month
+   keypad. Keep each bar attached to the same button and scale. */
+@container chart (max-width: 16rem) or (width < 318px) {
+  #bars { position: relative; padding-top: calc(var(--plot-height) + var(--space-2)) }
+  #bars button {
+    position: static;
+    grid-column: span 3;
+    width: 100%;
+    height: max(44px, 1.75rem);
+    margin-top: 0;
+    filter: none;
+  }
+  #bars .pair {
+    top: 0;
+    left: calc(var(--month-index) * 100% / 12);
+    width: calc(100% / 12);
+  }
+}
+
+@media (forced-colors: active) {
+  /* Only the data marks need their fills and patterns preserved. */
+  #chart :is(.sample,.column) {
+    forced-color-adjust: none;
+    --ink-series: CanvasText;
+    --chart-prior: CanvasText;
+    --soft: Canvas;
+    --surface: Canvas;
+    color: CanvasText;
+  }
+  #chart :is(.sample,.column).prior.actual {
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  #chart .sample.prior {
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  #bars .selected .month-label { text-decoration: underline }
+}
+@container chart (max-width: 13rem) {
+  #bars button { grid-column: span 4 }
+}
+@container chart (max-width: 9rem) {
+  .chart-heading h2 { font-size: var(--text-base) }
+}

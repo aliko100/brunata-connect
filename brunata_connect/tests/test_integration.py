@@ -27,6 +27,8 @@ class Browser(AioHTTPTestCase):
             await page.fill("#email", "demo@example.org")
             await page.fill("#password", "fake")
             await page.click("#save")
+            await page.wait_for_selector("#history:visible")
+            await page.click("#settingsNav")
             await page.wait_for_selector("#delete:visible")
             await page.uncheck("#enabled")
             await page.click("#schedule button")
@@ -35,8 +37,10 @@ class Browser(AioHTTPTestCase):
                 "app.portal.fetch",
                 return_value={("2025-01", False): 123, ("2025-02", False): 0},
             ):
+                await page.click("#overviewNav")
                 await page.click("#history")
-                await page.get_by_text("123", exact=True).wait_for(timeout=6000)
+                await page.locator("#total", has_text="123 kWh").wait_for(timeout=6000)
+                self.assertEqual(await page.inner_text("#month"), "0 kWh")
             for w, mode in [(360, "dark"), (1200, "light")]:
                 await page.set_viewport_size({"width": w, "height": 850})
                 await page.emulate_media(color_scheme=mode)
@@ -47,7 +51,7 @@ class Browser(AioHTTPTestCase):
                     await page.screenshot(
                         path=f"/private/tmp/br-{w}.png", full_page=True
                     )
-            self.assertEqual(await page.locator("#bars div").count(), 12)
+            self.assertEqual(await page.locator("#bars button").count(), 12)
             self.assertFalse(errors)
             page = await b.new_page()
             await page.set_content("""<select onchange="window.Highcharts.charts[0].series[0].points[0].y=1">

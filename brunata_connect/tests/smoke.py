@@ -16,6 +16,11 @@ async def main():
             page = await browser.new_page()
             await page.goto(str(server.make_url("/")))
             await page.wait_for_selector("#enabled:checked", timeout=10000)
+            assert await page.is_visible("#email")
+            assert not await page.is_visible("#bars")
+            await page.select_option("#theme", "dark")
+            assert await page.evaluate("getComputedStyle(document.documentElement).colorScheme") == "dark"
+            assert await page.evaluate("typeof window.renderConsumptionChart") == "function"
             print(await page.title(), browser.version)
             await browser.close()
 
