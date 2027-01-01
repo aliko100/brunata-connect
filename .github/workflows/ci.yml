@@ -14,8 +14,23 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-test.txt
-      - run: python -m playwright install --with-deps chromium
       - run: python -m unittest discover -s tests -v
+      - run: python ../dashboard/build.py --check
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: qa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - run: npm ci --ignore-scripts
+      - run: node --check ../brunata_connect/app/static/app.js
+      - run: node --check ../brunata_connect/app/static/chart.js
+      - run: node --check ../custom_components/brunata_connect/www/brunata-connect-card.js
+      - run: node --test *.test.cjs
   container:
     strategy:
       matrix:
@@ -25,3 +40,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t brunata:test .
       - run: docker run --rm --network none -i --user brunata brunata:test python - < tests/smoke.py
+      - name: Run offline tests against the installed package
+        run: |
+          docker run --rm --network none --user brunata \
+            -v "$PWD/tests:/suite/brunata_connect/tests:ro" \
+            -v "$PWD/experiments:/suite/brunata_connect/experiments:ro" \
+            -v "$PWD/icon.png:/suite/brunata_connect/icon.png:ro" \
+            -v "$GITHUB_WORKSPACE/custom_components:/suite/custom_components:ro" \
+            -w /suite/brunata_connect -e PYTHONPATH=/opt/brunata \
+            brunata:test python -m unittest discover -s tests -v

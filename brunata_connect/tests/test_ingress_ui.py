@@ -1,14 +1,13 @@
-"""Exercise the actual UI under an Ingress prefix with an isolated parent."""
+"""Verify HTTP paths, access and persisted settings under an Ingress session prefix."""
 
-import os
 from unittest.mock import patch
 
 from aiohttp import web
-from aiohttp.test_utils import AioHTTPTestCase, TestServer
-from playwright.async_api import async_playwright, expect
+from aiohttp.test_utils import AioHTTPTestCase
 
 from app.model import DEFAULT, Store
 from app.server import create
+from tests.smoke import check_page, read
 
 PREFIX = "/api/hassio_ingress/test-session/"
 
@@ -61,69 +60,28 @@ class IngressFrame(AioHTTPTestCase):
         )
         self.assertEqual((await self.client.get(route, headers=headers)).status, 401)
 
-    async def test_isolated_host_storage_refusal_and_relative_paths(self):
-        # A returning user with saved settings can edit the tariff without logging in.
+    async def test_session_page_loads_only_relative_assets(self):
+        await check_page(self.client, PREFIX)
+        status = await read(self.client, PREFIX + "api", "application/json")
+        self.assertEqual(status["setup"], "login")
+        for path in ("/api", "/app.js", "/api/hassio_ingress/other-session/api"):
+            with self.subTest(path=path):
+                response = await self.client.get(path, allow_redirects=False)
+                self.assertEqual(response.status, 404)
+
+    async def test_returning_user_can_save_tariff_under_prefix_with_csrf(self):
         self.store.put(settings=dict(DEFAULT, enabled=False))
-        url = str(self.client.make_url(PREFIX))
-
-        # A second real loopback port isolates the embedding document without
-        # changing browser local-network permissions or the app's CSP.
-        async def host(request):
-            return web.Response(
-                content_type="text/html",
-                text=f'<home-assistant style="color-scheme:light"></home-assistant>'
-                f'<iframe src="{url}" width="390" height="844"></iframe>',
-            )
-
-        app = web.Application()
-        app.router.add_get("/", host)
-        errors, requests = [], []
-        async with TestServer(app) as wrapper, async_playwright() as pw:
-            parent = str(wrapper.make_url("/"))
-            browser = await pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
-            page = await browser.new_page(color_scheme="dark", reduced_motion="reduce")
-            page.set_default_timeout(4000)
-            page.on("pageerror", lambda exc: errors.append(str(exc)))
-            page.on("request", requests.append)
-            await page.add_init_script("""Object.defineProperty(window, 'localStorage', {
-                get() { throw new DOMException('Storage unavailable', 'SecurityError') }
-            })""")
-            await page.goto(parent)
-            frame = page.frame_locator("iframe")
-            root = frame.locator("html")
-            await expect(frame.locator("#email")).to_be_visible()
-            self.assertTrue(
-                await root.evaluate("""() => {
-                try { void parent.document } catch (e) { return e.name === 'SecurityError' }
-                return false
-            }""")
-            )
-            await expect(root).to_have_css("color-scheme", "dark")
-            await expect(frame.locator("#settingsNav")).to_have_css(
-                "transition-duration", "0s"
-            )
-            await frame.locator("#theme").select_option("light")
-            await expect(root).to_have_css("color-scheme", "light")
-            await frame.locator("#price_ct").fill("12,5")
-            await frame.locator("#base_eur").fill("4,25")
-            await frame.locator("#tariff [type=submit]").click()
-            await expect(frame.locator("#removePrice")).to_be_visible()
-            await page.reload()
-            await expect(frame.locator("#base_eur")).to_have_value("4,25")
-            await expect(root).to_have_css("color-scheme", "dark")
-            self.assertFalse(errors)
-            assets = {
-                url + name for name in ("app.js", "chart.js", "style.css", "chart.css")
-            }
-            urls = {request.url for request in requests}
-            self.assertIn(url + "api", urls)
-            self.assertFalse(assets - urls)
-            self.assertTrue(all(u == parent or u.startswith(url) for u in urls))
-            for request in requests:
-                if request.url in assets:
-                    response = await request.response()
-                    self.assertIsNotNone(response, request.url)
-                    self.assertEqual(response.status, 200, request.url)
-                    self.assertIsNone(await response.finished(), request.url)
-                    self.assertIsNone(request.failure, request.url)
-            await browser.close()
+        route = PREFIX + "api"
+        initial = await read(self.client, route, "application/json")
+        self.assertFalse(initial["email"])
+        body = {"action": "tariff", "tariff": {"price_ct": "12,5", "base_eur": "4,25"}}
+        denied = await self.client.post(route, json=body, allow_redirects=False)
+        self.assertEqual(denied.status, 403)
+        self.assertIsNone(self.store.get("tariff"))
+        saved = await self.client.post(
+            route, json=body, headers={"X-CSRF": initial["csrf"]}, allow_redirects=False
+        )
+        self.assertEqual(saved.status, 200)
+        reloaded = await read(self.client, route, "application/json")
+        self.assertEqual(reloaded["tariff"], {"price_ct": "12.5", "base_eur": "4.25"})
+        self.assertFalse(reloaded["settings"]["enabled"])

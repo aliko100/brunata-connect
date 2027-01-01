@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.1 – Direkter Abruf der Heizmonate
+
+- Die App meldet sich über HTTPS am Kölner Portal an und liest die Heizmonate direkt aus. Das App-Image benötigt keinen Browser mehr.
+- Ein abgebrochener Anmeldeversuch oder eine angeforderte Bestätigung pausiert die Automatik. Prüfe den Zugang im Portal und speichere ihn in der App erneut.
+- Unvollständige Auswahllisten, widersprüchliche Prognosehinweise und unklare Einheiten stoppen den Import. Der letzte gültige Verlauf bleibt erhalten.
+- Ein normales [Update von 0.5.0](DOCS.md#vorhandene-installationen) übernimmt Zugang, Verlauf, Sensoren, Tarife und Abschläge. Die Lovelace-Karte bleibt unverändert.
+
 ## 0.5.0 – Heizkosten und Abschläge
 
 - Unter [Grundtarif und Tarifwechsel](DOCS.md#grundtarif-und-tarifwechsel) Arbeits- und Grundpreis hinterlegen oder ab einem gewählten Monat ändern. Der bisherige Tarif bleibt als Grundtarif erhalten.

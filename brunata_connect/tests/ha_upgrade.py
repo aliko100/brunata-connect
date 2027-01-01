@@ -1,6 +1,6 @@
 """Restart real HA Core and a local SQLite app across source versions.
 
-Run python -B tests/ha_upgrade.py /path/to/031 [/path/to/040] from the
+Run python -B tests/ha_upgrade.py /path/to/050 from the
 target's brunata_connect directory. Each argument is a repository root
 containing brunata_connect/app and custom_components/brunata_connect.
 """
@@ -13,8 +13,8 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from types import MappingProxyType
-from unittest.mock import patch
+from types import MappingProxyType, ModuleType
+from unittest.mock import AsyncMock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 from homeassistant import config_entries, core
@@ -115,7 +115,7 @@ async def stage(source, root, first):
         await fresh_core(hass)
         with (
             patch("app.server.now", return_value=datetime(2026, 3, 16, 8, tzinfo=UTC)),
-            patch("app.portal.fetch", side_effect=AssertionError("Unexpected import")),
+            patch("app.portal.fetch", side_effect=AssertionError("Unexpected import")) as fetch,
             patch(
                 f"custom_components.{DOMAIN}.async_get_clientsession",
                 return_value=LocalSession(),
@@ -127,6 +127,7 @@ async def stage(source, root, first):
             )
             async with TestClient(TestServer(create(db, "127.0.0.1", False))) as app:
                 await check(hass, app, first, root / "identity.json")
+            fetch.assert_not_called()
     finally:
         await hass.async_stop(force=True)
     store = Store(db)
@@ -138,6 +139,12 @@ async def stage(source, root, first):
 
 def run(source, root, first):
     sys.path.insert(0, str(source / DOMAIN))
+    if source != Path(__file__).resolve().parents[2]:
+        # This stage needs the old app, schema and integration, never a live
+        # importer. Stub it before loading the old server and its dependencies.
+        offline = ModuleType("app.portal")
+        offline.fetch = AsyncMock(side_effect=AssertionError("Unexpected import"))
+        sys.modules["app.portal"] = offline
     asyncio.run(stage(source, root, first))
 
 

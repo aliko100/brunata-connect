@@ -16,8 +16,10 @@ Die Integration legt ein Gerät mit den ausgewählten Sensoren an. Die App über
 
 ## Vorhandene Installationen
 
-- **0.3.x oder 0.4.0 ist bereits eingerichtet.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme). Aktualisiere die App unter **Einstellungen → Apps** und die Integration im Marketplace auf **0.5.0**. Starte Home Assistant nach dem Update der Integration neu. Bestehende Geräte und die Sensorauswahl bleiben erhalten. Die App muss nicht gelöscht werden.
-- **Nur die App ist vorhanden.** Aktualisiere sie auf 0.5.0 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
+- **0.5.0 ist bereits eingerichtet.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme) und aktualisiere die App auf **0.5.1**. Die App verwendet deine bisherigen Zugangsdaten, den Zeitplan und die lokale Datenbank weiter. Gerät, Sensorauswahl, Tarife und Abschläge bleiben bestehen. Prüfe nach **Jetzt abrufen** den letzten Abrechnungsmonat und die Jahressumme. Wenn du noch eine ältere Integration verwendest, aktualisiere sie im Marketplace und starte Home Assistant neu. Die Karte braucht mindestens die Integration 0.4.0, die Abschlagsanzeige mindestens 0.5.0.
+
+- **0.3.x oder 0.4.0 ist bereits eingerichtet.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme). Aktualisiere die App unter **Einstellungen → Apps** und die Integration im Marketplace auf **0.5.1**. Starte Home Assistant nach dem Update der Integration neu. Bestehende Geräte und die Sensorauswahl bleiben erhalten. Die App muss nicht gelöscht werden.
+- **Nur die App ist vorhanden.** Aktualisiere sie auf 0.5.1 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
 - **Ältere Version mit MQTT.** Beachte vor dem Wechsel den [Hinweis zum Umstieg](#umstieg-von-02x).
 
 Zum Ändern der Sensorauswahl öffne **Einstellungen → Geräte & Dienste → BRUNATA Connect → Konfigurieren**. Abgewählte Sensoren werden aus dem Gerät entfernt. Prüfe vor dem Abwählen, ob eine Automation oder ein Dashboard den Sensor nutzt.
@@ -57,7 +59,7 @@ Die Integration liest die App einmal pro Minute über das interne Netz. Dadurch 
 
 ## Lovelace-Karte
 
-1. Aktualisiere App und Integration auf **0.5.0**, starte Home Assistant neu und lade das Dashboard neu. Unter **Geräte & Dienste → BRUNATA Connect → Konfigurieren** muss **Heizverbrauch im letzten Abrechnungsmonat** ausgewählt sein.
+1. Aktualisiere App und Integration auf **0.5.1**, starte Home Assistant neu und lade das Dashboard neu. Unter **Geräte & Dienste → BRUNATA Connect → Konfigurieren** muss **Heizverbrauch im letzten Abrechnungsmonat** ausgewählt sein.
 2. Öffne dein gewünschtes Dashboard. Wähle **Dashboard bearbeiten → Karte hinzufügen → Nach Karte** und suche nach **BRUNATA Connect**.
 3. Passe bei Bedarf den Titel an. Für eine kompakte Ansicht kannst du **Monatsvergleich anzeigen** oder **Kosten und Abschläge anzeigen** ausschalten. Wähle **Speichern → Fertig**.
 
@@ -129,15 +131,15 @@ Die Standardtermine liegen am 16. und 26. um 06:00 Uhr in Europe/Berlin. Die Ein
 
 Kennt dein Browser die gewählte Zeitzone nicht, zeigt die App Abrufzeiten und Protokolleinträge in koordinierter Weltzeit an. Du erkennst das am Zusatz **UTC**. Die geplanten Abrufe richten sich weiterhin nach der gespeicherten Zeitzone.
 
-Nach dem Neustart wird der letzte relevante versäumte Termin aus dem laufenden oder vorigen Monat nachgeholt. Beim erstmaligen Speichern von Zugang oder Zeitplan werden frühere Termine übersprungen. Ein manueller Abruf ist auch bei ausgeschalteter Automatik möglich. Ein technischer Fehler bei einem geplanten Abruf löst höchstens zwei Wiederholungen nach 15 und weiteren 60 Minuten aus. Ein Abruf hat fünf Minuten Zeit. Bei erkanntem Anmeldefehler bleibt die Automatik gesperrt. Prüfe das Login im Portal und speichere die korrigierten Daten erneut. Es gibt keine Umgehung zusätzlicher Anmeldebestätigungen.
+Nach dem Neustart wird der letzte relevante versäumte Termin aus dem laufenden oder vorigen Monat nachgeholt. Beim erstmaligen Speichern von Zugang oder Zeitplan werden frühere Termine übersprungen. Ein manueller Abruf ist auch bei ausgeschalteter Automatik möglich. Ein technischer Fehler bei einem geplanten Abruf löst höchstens zwei Wiederholungen nach 15 und weiteren 60 Minuten aus. Die Vorprüfung der Anmeldeseite hat 15 Sekunden Zeit. Für die anschließende Anmeldung und den Datenabruf stehen zusammen höchstens 90 Sekunden zur Verfügung. Fordert das Portal eine zusätzliche Bestätigung an, scheitert die Anmeldung oder wird sie durch einen Neustart unterbrochen, pausiert die Automatik. Prüfe den Zugang direkt im Kölner Portal und speichere ihn anschließend in der App erneut.
 
-Bei einem Formatfehler werden keine neuen Daten übernommen. Die App liest Kalenderjahre als vollständigen Datumsbereich oder Jahreszahl und verarbeitet Zeitstempel und deutsche Monatsnamen. Beim Jahreswechsel wartet sie auf das passende Diagramm. Andere Auswahlfelder, abweichende Abrechnungsperioden, zusätzliche Domains, verzögert aktualisierte Diagramme oder anders markierte Prognosen können Anpassungen erfordern. Unbeschriftete oder benutzerdefinierte Schalter für Bereinigungen sind nicht zuverlässig erkennbar. Kontrolliere diese Punkte bei der Live-Abnahme. Übermittle zur Fehlersuche keine vollständigen Seiten, Cookies oder Netzwerkprotokolle.
+Die App übernimmt ausschließlich absolute, unbereinigte Heizwerte in kWh für eine eindeutig zugeordnete Nutzergruppe. Sie wertet die vom Portal gelieferten Monatsdaten direkt aus. Ein erforderlicher Wohnungswechsel, abweichende Abrechnungsperioden oder ein geändertes Seitenformat können den Abruf verhindern. Bei einem Fehler bleiben alle bisherigen Monate erhalten. Selbst wenn nur ein angefordertes Jahr fehlschlägt, übernimmt die App keinen Teil dieses Abrufs. Sende zur Fehlersuche keine vollständigen Seiten, Cookies oder Netzwerkprotokolle.
 
 ## Protokoll in Home Assistant
 
 Öffne **Einstellungen → Apps → BRUNATA Connect → Protokoll**. Die App schreibt direkt in den Container-Log. Die Zeitstempel mit Z sind UTC. Der kurze Code in den eckigen Klammern verbindet die Meldungen desselben Abrufs. Hintergrundmeldungen tragen ein Minuszeichen.
 
-Für die Diagnose einmal **Verbindung testen** ausführen und das Protokoll aktualisieren. Der Test liest das Portal ohne Messwerte zu speichern. Ein Wechsel von HTTP zum Diagramm kann normal sein. Entscheidend ist das Ergebnis am Ende des Abrufs. Bei einem Fehler zeigen die Zeilen davor unter anderem den HTTP-Status, die Anzahl der Zeiträume und die Erkennung von Datenblöcken, Diagrammen und SVG-Beschriftungen. Für einen vollständigen Abgleich danach **Verlauf importieren** wählen.
+Wähle für die Diagnose einmal **Verbindung testen** und aktualisiere das Protokoll. Die Prüfung speichert keine Messwerte. Im Protokoll stehen unter anderem der HTTP-Status der Monatsseiten, die Anzahl der Zeiträume und die Zahl der gelesenen Messmonate und Prognosen. Für einen vollständigen Abgleich wähle anschließend **Verlauf importieren**.
 
 Die App protokolliert weder Login-Daten noch Cookies, Antworttexte, vollständige URLs oder kWh-Werte. Bei einem fehlgeschlagenen Abruf öffnet **Fehlerprotokoll öffnen** die zuletzt gespeicherten Meldungen in den Einstellungen. Der daneben angezeigte Abrufzeitpunkt bezieht sich auf den letzten Erfolg.
 
@@ -145,7 +147,7 @@ Die App protokolliert weder Login-Daten noch Cookies, Antworttexte, vollständig
 
 Bei vorhandenen Daten aus älteren Versionen lädt die App einmalig alle verfügbaren Jahre neu, wenn die Automatik eingeschaltet und das Konto freigegeben ist. Ein erneuter Import ersetzt die alten Werte erst, wenn für jedes zuvor gespeicherte Jahr mindestens genauso viele Ist-Werte vorliegen. Die alte Tabelle bleibt als readings_before_013 in derselben SQLite-Datei erhalten. Bei einem Fehler bleiben die alten Daten unverändert und die Anzeige wartet auf die Korrektur. In diesem Fall oder bei deaktivierter Automatik **Verlauf importieren** wählen. Ein Verbindungstest ändert keine Daten.
 
-Die Monatsnamen auf der Diagrammachse haben Vorrang bei der Auswertung im Browser. Zeitstempel werden unabhängig von der Zeitzone des Servers in Europe/Berlin ausgewertet. Die Messdaten liegen lokal in SQLite. Die Reparatur verändert keine früheren Recorder-Einträge.
+Die App ordnet die Zeitstempel in der Zeitzone Europe/Berlin dem Abrechnungsmonat zu. Widerspricht ein ausdrücklich angegebener Monatsname dem Datum, stoppt der Import. Die Messdaten liegen lokal in SQLite. Die Reparatur verändert keine früheren Recorder-Einträge.
 
 ## Umstieg von 0.2.x
 
@@ -155,7 +157,7 @@ Bei einem normalen App-Update bleiben Portalzugang, Zeitplan, Heiztarif und Verl
 
 ## Sicherheit, Backups und Rücknahme
 
-Die Weboberfläche akzeptiert nur den Supervisor als direkten Netzwerkpartner. Schreibzugriffe erfordern JSON und einen CSRF-Header. Der Browser verwendet die reguläre HTTPS-Prüfung, einen flüchtigen Kontext und auf die Kölner Domain begrenzte Anfragen. Playwright startet Chromium mit seiner üblichen Container-Konfiguration ohne zusätzliche Chromium-Sandbox. Die App läuft ohne privilegierte Hostrechte. Halte die App und das Basisimage aktuell.
+Die Weboberfläche akzeptiert nur den Supervisor als direkten Netzwerkpartner. Schreibzugriffe erfordern JSON und einen CSRF-Header. Der Portalzugriff verwendet HTTPS mit Zertifikatsprüfung und eine eigene Sitzung je Abruf. Die App sendet das Anmeldeformular nur einmal an die feste Adresse bei `online.brunata-koeln.de`. Sie folgt ausschließlich bekannten Navigationszielen auf derselben Website. Die Sitzung endet nach dem Abruf. Die App läuft ohne privilegierte Hostrechte.
 
 Die SQLite-Datei unter `/data/brunata/connect.sqlite` enthält Verbrauch, Tarife, Abschläge und das für die Anmeldung benötigte Passwort lokal im Klartext. Das Verzeichnis hat Modus 0700 und die Datenbank 0600. Beschränke den Zugriff auf Ingress, System und Sicherungen auf vertrauenswürdige Personen. Der separate Leseschlüssel der Geräteintegration liegt in der App und in Home Assistant. Er erlaubt lesenden Zugriff auf die Sensorwerte und die in der [Lovelace-Karte](#lovelace-karte) beschriebenen Daten. Portalzugang und Tarifangaben sind dort nicht enthalten.
 

@@ -108,7 +108,9 @@ class FirstRun(AioHTTPTestCase):
             finally:
                 event.set()
             await self.service.job
-            fetch.assert_awaited_once_with(LOGIN, "history")
+            fetch.assert_awaited_once_with(
+                LOGIN, "history", years=set(), mark_pending=self.service.mark_login_pending
+            )
         completed = await self.get()
         self.assertEqual(completed["setup"], "sensors")
         self.assertEqual(completed["data"]["last_month"], 0)
@@ -145,7 +147,10 @@ class FirstRun(AioHTTPTestCase):
         with patch("app.portal.fetch", return_value=ROWS) as fetch:
             await self.post("history")
             await self.service.job
-        fetch.assert_awaited_once_with(dict(LOGIN, password="corrected"), "history")
+        fetch.assert_awaited_once_with(
+            dict(LOGIN, password="corrected"), "history", years=set(),
+            mark_pending=self.service.mark_login_pending,
+        )
         self.assertEqual((await self.get())["setup"], "sensors")
 
     async def test_known_values_and_credentials_are_not_lost_on_upgrade(self):
@@ -189,7 +194,9 @@ class FirstRun(AioHTTPTestCase):
         with patch("app.portal.fetch", return_value=imported) as fetch:
             self.service.start("auto", LOGIN, "2026-06-regular")
             await self.service.job
-        fetch.assert_awaited_once_with(LOGIN, "history")
+        fetch.assert_awaited_once_with(
+            LOGIN, "history", years=set(), mark_pending=self.service.mark_login_pending
+        )
         self.assertEqual((await self.get())["setup"], "sensors")
 
     async def test_late_request_cannot_replace_the_credentials_of_a_running_import(
@@ -246,7 +253,9 @@ class SyncStatus(unittest.IsolatedAsyncioTestCase):
         service.db.save(rows, NOW.isoformat(), "history")
         with patch("app.portal.fetch", return_value={("2026-05", False): 0}) as fetch:
             await service.sync("auto", LOGIN)
-            fetch.assert_awaited_once_with(LOGIN, "auto", years={2023})
+            fetch.assert_awaited_once_with(
+                LOGIN, "auto", years={2023}, mark_pending=service.mark_login_pending
+            )
         unchanged = service.status()
         self.assertIsNone(unchanged["sync_error"])
         self.assertEqual(unchanged["sync_result"], {"new": [], "corrected": []})

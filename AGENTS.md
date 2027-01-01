@@ -29,16 +29,17 @@ Für jede UI- oder UX-Aufgabe ist `impeccable` der zentrale Skill. Vollständig 
 
 ## Lokale Prüfung
 
-Im Verzeichnis `brunata_connect/` mit Python 3.12 und `requirements-test.txt` arbeiten. Für die Browserprüfungen ein separates Chromium-Profil nutzen. `CHROMIUM` kann auf ein lokales Binary zeigen. Keine echten Portalzugänge, Produktivbroker, Kopplungscodes oder privaten Messwerte in Tests, Screenshots oder Berichte übernehmen.
+Im Verzeichnis `brunata_connect/` mit Python 3.12 und `requirements-test.txt` arbeiten. Keine echten Portalzugänge, Kopplungscodes oder privaten Messwerte in Tests, Screenshots oder Berichte übernehmen. Die App, der Containerstart und die regulären CI-Prüfungen laufen ohne Browserinstallation.
 
 ```sh
 python -m unittest discover -s tests -v
+python - < tests/smoke.py
+python ../dashboard/build.py --check
 node --check app/static/app.js
 node --check app/static/chart.js
-python - < tests/smoke.py
-python tests/visual_qa.py --output /tmp/brunata-qa
-python tests/visual_qa.py --engine webkit --output /tmp/brunata-qa/webkit
+node --check ../custom_components/brunata_connect/www/brunata-connect-card.js
+(cd ../qa && npm ci --ignore-scripts && node --test *.test.cjs)
 git diff --check
 ```
 
-WebKit benötigt die zu Playwright passende Browserinstallation. Die [Prüfanleitung](TESTS.md) enthält den Aufruf mit axe-core sowie die Grenzen der automatisierten Prüfungen.
+Die DOM-Tests prüfen die Interaktion. Für die visuelle Abnahme im tatsächlichen Browser `PYTHONPATH=. python -B tests/preview.py --case dashboard` mit einem isolierten Profil verwenden. Die [Prüfanleitung](TESTS.md) beschreibt die lokalen Testfälle, die Home-Assistant-Prüfungen und deren Grenzen.

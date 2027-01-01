@@ -34,6 +34,19 @@ class Connect:
             else ""
         )
         self.job = None
+        self.recover_login()
+
+    def mark_login_pending(self, pending):
+        self.db.put(login_pending=pending)
+
+    def recover_login(self):
+        # A previous process may have stopped while waiting for the login response.
+        if self.db.get("login_pending"):
+            self.message = "Anmeldung unterbrochen. Bitte Zugang prüfen und erneut speichern."
+            self.db.put(
+                login_pending=False, blocked=True, retry=None, sync_error=self.message
+            )
+            self.log(self.message)
 
     def device_state(self):
         if self.last_device_read and time.monotonic() - self.last_device_read < 180:
@@ -216,10 +229,10 @@ class Connect:
             if mode in ("manual", "auto"):
                 years = {int(m[:4]) for m in self.db.missing_months(self.today())}
             async with asyncio.timeout(300):
-                if years:
-                    rows = await portal.fetch(login, mode, years=years)
-                else:
-                    rows = await portal.fetch(login, mode)
+                rows = await portal.fetch(
+                    login, mode, years=years,
+                    mark_pending=self.mark_login_pending if mode != "test" else None,
+                )
             source = getattr(rows, "source", "Portal")
             log.info(
                 "Lesen erfolgreich. Quelle=%s Ist-Monate=%d Prognosen=%d",
@@ -265,18 +278,18 @@ class Connect:
                 self.message += " Der Vormonat fehlt noch."
         except portal.AuthError:
             if mode != "test" and login.get("email") == (self.db.get("login") or {}).get("email"):
-                self.db.put(blocked=True, retry=None)
+                self.db.put(login_pending=False, blocked=True, retry=None)
             self.message = "Anmeldung fehlgeschlagen. Zugangsdaten oder zusätzliche Bestätigung im Portal prüfen."
             self.sync_failure(mode)
         except portal.FormatError as error:
-            if key:
-                self.db.put(retry=None)
+            if mode != "test":
+                self.db.put(login_pending=False, retry=None)
             self.message = str(error)
             self.sync_failure(mode)
         except Exception as exc:
             log.error("Technischer Fehler. Typ=%s", type(exc).__name__)
             self.message = "Technischer Abruffehler. Portal und Netzwerk prüfen."
-            if key and count < 2:
+            if key and count < 2 and not self.db.get("login_pending"):
                 self.db.put(
                     retry={
                         "at": now().timestamp() + [900, 3600][count],
@@ -287,6 +300,7 @@ class Connect:
                 log.info("Wiederholung in %d Minuten.", [15, 60][count])
             self.sync_failure(mode)
         finally:
+            self.recover_login()
             self.busy = False
             log.info(
                 "Abruf beendet nach %.1f s. %s",

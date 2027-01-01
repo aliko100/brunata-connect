@@ -1,5 +1,88 @@
 # Prüfprotokoll
 
+## App und Integration 0.5.1 · 1. Januar 2027
+
+**24 abgeschlossene Messmonate und eine Prognose stimmen mit der bisherigen Auswertung überein.** Die zur selben Zeit vorliegenden sechs fachlichen Sensorwerte in Home Assistant passen ebenfalls. Der [Importvergleich](docs/qa/2027-01-01-importvergleich.md) beschreibt den Einzelabruf und die getrennten synthetischen Prüfungen.
+
+| Prüffeld | Ergebnis |
+| --- | --- |
+| App und Integration | 186 Python-Tests und der Starttest ohne Browserpakete. Lokaler Anmeldungstest einschließlich HTTPS-Zertifikat, einmaliger Übermittlung, Jahresauswahl, Neustart und Fehler im letzten Jahr. |
+| Oberfläche | 47 DOM-Tests in Node.js. Die [separate visuelle Abnahme](docs/qa/2027-01-01-abnahme-051.md) umfasst die unveränderte Oberfläche, die Karte und die Einbettung in Home Assistant. |
+| Home Assistant | Core 2026.12.3 mit beiden Einrichtungswegen, WebSocket-Zugriffsprüfung und lokalem Neustart von 0.5.0 auf 0.5.1. Gerät, Auswahl, umbenannter Sensor, Leseschlüssel, Verlauf und Tarif blieben erhalten. |
+| Container | Linux ARM64 in einer lokalen VM und AMD64 unter Emulation. Beide Images gebaut, je 186 Tests im Container, Startskript, nicht privilegierter App-Prozess, Zertifikate, Dateirechte und Ingress-Sperre geprüft. |
+| Noch offen | Nativer AMD64-Lauf, Update der Zielinstallation über den Supervisor und ein späterer regulärer Portaltermin. |
+
+## Lokal wiederholen
+
+### App und Karte
+
+Die folgenden Befehle beginnen im Projektstamm. Für die App genügen Python 3.12 und Zeitzonendaten. Der Test mit lokalem Zertifikat verwendet das Kommando `openssl`. Für die DOM-Prüfungen verwendet die CI Node.js 26 und das festgelegte Testpaket aus `qa/`.
+
+```sh
+cd brunata_connect
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-test.txt
+python -m unittest discover -s tests -v
+python - < tests/smoke.py
+python ../dashboard/build.py --check
+node --check app/static/app.js
+node --check app/static/chart.js
+node --check ../custom_components/brunata_connect/www/brunata-connect-card.js
+(cd ../qa && npm ci --ignore-scripts && node --test *.test.cjs)
+git diff --check
+```
+
+Die optionale statische Prüfung lautet `ruff check --select E9,F,I,B app tests experiments ../custom_components ../dashboard`. Die Tests verwenden ausschließlich synthetische Antworten und lokale Testserver. Der freiwillige [Einzeltest im Terminal](docs/qa/2027-01-01-direktabruf.md) ist davon getrennt.
+
+### Container
+
+Im Verzeichnis `brunata_connect/` ausführen. Die CI startet die Tests für beide Architekturen direkt im gebauten Image. Sie bindet schreibgeschützt nur die Testhilfen, das App-Icon und die Integration ein. Die App selbst bleibt die installierte Version im Container.
+
+```sh
+docker build -t brunata:test .
+docker run --rm --network none -i --user brunata brunata:test python - < tests/smoke.py
+```
+
+### Home Assistant Core
+
+Eine separate Umgebung mit Python 3.14 verwenden. In `brunata_connect/` ausführen. Das letzte Kommando erwartet als Argument einen intakten Quellbaum von 0.5.0 mit App und Integration im selben Projektordner.
+
+```sh
+python3.14 -m venv .venv/ha
+.venv/ha/bin/python -m pip install homeassistant==2026.12.3 aiohasupervisor==0.11.0
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_core.py
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_core.py --discovery
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_dashboard.py
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py /pfad/zum/quellbaum-0.5.0
+```
+
+Portal und Supervisor sind simuliert. Die Prüfung verwendet eine temporäre Instanz mit eigener Geräte- und Entitätsverwaltung. Beim Upgrade werden die beiden Serverversionen nacheinander mit demselben lokalen Datenbestand gestartet. Das Netzwerkmodul des alten Importers ist im Wiederholungstest ersetzt. Ein Abruf wäre ein Testfehler. Der WebSocket-Test prüft Leserecht und Verweigerung mit lokaler Authentifizierung. Er registriert den Kartenbefehl direkt, daher bleibt die tatsächliche Kartenanzeige Teil der visuellen Prüfung.
+
+### Visuelle Prüfung
+
+Im Verzeichnis `brunata_connect/` mit der Python-3.12-Umgebung ausführen. Öffne die ausgegebene lokale Adresse in einem getrennten Browserprofil. Gib ausschließlich Testdaten ein. Strg+C beendet die Vorschau und verwirft Änderungen.
+
+```sh
+PYTHONPATH=. python -B tests/preview.py --help
+PYTHONPATH=. python -B tests/preview.py --case dashboard
+```
+
+Die 33 Fälle enthalten unter anderem `setup`, `login-error`, `busy`, `sync-error`, `sensors-error`, `empty`, `missing`, `zero`, `full`, `long-tariff`, `comparison` und `payment-gap`. Die Vorschau arbeitet mit einer festen Uhr, einem simulierten Portal und einer lokalen Datenbank im Arbeitsspeicher. Sie prüft keine produktive Einbettung. Verwende für die Karte zusätzlich eine isolierte Home-Assistant-Instanz mit demselben synthetischen Datenstand.
+
+Prüfe alle acht Breiten und die Zustände aus [AGENTS.md](AGENTS.md). Halte die aufgezeichneten Ansichten mit Thema, Breite, Eingabemethode und Zoom fest. Eine unabhängige Sichtprüfung bewertet die Aufnahmen. Die DOM-Tests allein erkennen weder Beschnitt noch Kontrast- oder Touchprobleme.
+
+## Abnahme vor dem Dauerbetrieb
+
+- [ ] Native AMD64-Ausführung und Update über den Supervisor auf der Zielhardware nachweisen. Ingress über Seitenleiste, Watchdog, Start nach Neustart und Wiederherstellung aus einer Sicherung prüfen.
+- [ ] Nach dem Update letzten Abrechnungsmonat, Jahressumme, Tarif, gezahlte Abschläge, nächste Ausführung und Kopplung prüfen.
+- [ ] Den nächsten regulären Abruf sowie eine spätere Prognosekorrektur beobachten. Kontrolltermin bei vorhandenem Vormonat und Verhalten nach einer Verbindungsunterbrechung prüfen.
+- [ ] In einem frischen Home Assistant OS die Integration über den Marketplace hinzufügen. App-Installation bestätigen, im zweiten Tab anmelden und im ersten Tab Sensoren wählen. Anzahl, Einheiten, Erkennung nach Neustart und Änderung der Auswahl prüfen.
+
+## Frühere Prüfungen
+
+Die folgenden Abschnitte dokumentieren den damaligen Stand. Die Berichte zu [0.3.0](docs/qa/2026-12-31-sensoren.md) und [0.2.1](docs/qa/2026-12-31-designreview.md) beschreiben frühere Einrichtungswege.
+
 ## App und Integration 0.5.0 · 1. Januar 2027
 
 **224 Tests und der lokale Chromium-Starttest bestanden.** Darunter ein unabhängiger Cent-Abgleich mit 4.200 deterministischen Fällen. Der Bericht in Ingress und die Karte lieferten für dieselben Zeiträume übereinstimmende Beträge. Die [Abrechnung](docs/qa/2027-01-01-abschlaege.md) und die [integrierte Ansicht](docs/qa/2027-01-01-integration-050.md) wurden erneut technisch und visuell geprüft.
@@ -28,77 +111,6 @@ Der Wechsel von 0.3.1 aus dem veröffentlichten Commit `16193b3` auf 0.4.0 in zw
 | Browser | 116 Aufnahmen in Chromium und 100 in WebKit mit axe-core. Weitere 67 Aufnahmen im Home-Assistant-Frontend und in der eingebetteten App. [Visuelle Abnahme und Grenzen](docs/qa/2026-12-31-marketplace.md) |
 | Betrieb | Reale lokale HTTP-Server, relativer Ingress-Sitzungspfad, isolierte Einbettung, gesperrter Browserspeicher, Sichtbarkeit des erneuten Versuchs, Zeitzonen und begrenzte Wiederholungen |
 
-## Lokal wiederholen
-
-Im Verzeichnis `brunata_connect/` mit Python 3.12 ausführen. Für die dokumentierten Läufe wurden Python 3.12.16 und Playwright 1.66.1 verwendet. `CHROMIUM` kann auf ein vorhandenes Chrome- oder Chromium-Binary zeigen. Für den lokalen Smoke-Test muss der Pfad gesetzt sein.
-
-```sh
-python3.12 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements-test.txt
-python -m playwright install chromium webkit
-python -m unittest discover -s tests -v
-node --check app/static/app.js
-node --check app/static/chart.js
-python ../dashboard/build.py --check
-node --check ../custom_components/brunata_connect/www/brunata-connect-card.js
-ruff check --select E9,F,I,B app tests ../custom_components ../dashboard
-git diff --check
-```
-
-Ruff und Node sind lokale Entwicklungswerkzeuge. Für die zusätzliche Portalprüfung kann `HIGHCHARTS_JS` auf eine lokale `highcharts.js` der Version 10.3.3 gesetzt werden. Das Projekt liefert die Bibliothek nicht aus. Für den Smoke-Test auf dem lokalen Computer kann der Browserpfad auch aus Playwright übernommen werden.
-
-```sh
-export CHROMIUM="${CHROMIUM:-$(python -c 'from playwright.sync_api import sync_playwright
-with sync_playwright() as p:
-    print(p.chromium.executable_path)')}"
-python - < tests/smoke.py
-```
-
-### Sensoren in Home Assistant Core
-
-Dieser gesonderte Test läuft in einer zweiten virtuellen Umgebung mit Python 3.14.2 oder neuer aus der 3.14-Reihe. Er verwendet die originale Geräte- und Entitätsverwaltung sowie die Konfigurationsdialoge von Home Assistant. Lediglich die Gegenstellen für Portal und Supervisor sowie die Zuordnung des App-Hostnamens werden durch lokale Testdaten und Loopback ersetzt. Es werden keine vorhandenen Home-Assistant-Dateien geöffnet.
-
-```sh
-python3.14 -m venv .venv/ha
-.venv/ha/bin/python -m pip install homeassistant==2026.12.3 aiohasupervisor==0.11.0 playwright==1.66.1
-PYTHONPATH=. .venv/ha/bin/python tests/ha_core.py
-PYTHONPATH=. .venv/ha/bin/python tests/ha_core.py --discovery
-.venv/ha/bin/python -m pip install home-assistant-frontend==20261125.7 SQLAlchemy==2.1.9 fnv-hash-fast==2.0.3 psutil-home-assistant==0.0.1 aiogithubapi==26.0.0
-PYTHONPATH=. .venv/ha/bin/python tests/ha_lovelace.py --output "$(mktemp -d)"
-previous="$(mktemp -d)"
-git -C .. archive 16193b3 brunata_connect custom_components | tar -xf - -C "$previous"
-PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py "$previous"
-```
-
-Der erste Lauf beginnt vor der Bestätigung und prüft die einmalige Bereitstellung sowie die Wiederaufnahme bei geschlossenem Tab. Mit `--discovery` beginnt die Einrichtung bei einer vorhandenen App. Beide Wege prüfen das einzige Auswahlfeld, die Voreinstellungen, zwei, sieben und wieder zwei Sensoren, eine echte Null, ein unvollständiges Vorjahr, Geräteeintrag, erneute Erkennung und Neuladen.
-
-Der zusätzliche Frontend-Test startet eine temporäre Core-Instanz auf Loopback. Er benutzt ausschließlich lokale Testkonten. Mit dem Lesekonto und einem Konto ohne Rechte werden echte WebSocket-Antworten geprüft. Der Upgrade-Test startet für jeden Quellbaum einen separaten Prozess mit demselben temporären Datenverzeichnis. Vor dem aktuellen Quellbaum können mehrere ältere Projektverzeichnisse angegeben werden.
-
-### Visuelle Prüfung mit eigenen Testverzeichnissen
-
-```sh
-qa_dir="$(mktemp -d)"
-npm install --prefix "$qa_dir" --ignore-scripts --no-audit --no-fund axe-core@4.14.1
-axe="$qa_dir/node_modules/axe-core/axe.min.js"
-python tests/visual_qa.py --output "$qa_dir/chrome" --axe "$axe"
-python tests/visual_qa.py --output "$qa_dir/webkit" --engine webkit --axe "$axe"
-python tests/card_qa.py --output "$qa_dir/card-chrome" --axe "$axe"
-python tests/card_qa.py --output "$qa_dir/card-webkit" --engine webkit --axe "$axe"
-```
-
-Ohne `--axe` laufen die Layout- und Interaktionsprüfungen separat. Der Test startet die echten App-Routen auf Loopback ohne Hintergrundjob und mit einer SQLite-Datenbank im Arbeitsspeicher. Er beendet sich bei festgestellten Fehlern mit einem Fehlercode. Zu den automatischen Prüfungen gehören horizontale Überbreite, überlappende Textbereiche, geteilte Zahlen, zu kleine Ziele, abgeschnittene Auswahltexte und die Stabilität nach einer Statusabfrage. Unter macOS wird für die Tastaturnavigation in WebKit auch die Wahltaste verwendet.
-
-Alle PNGs neben der jeweiligen `layout.json` sichten. Bei einer Korrektur neu aufnehmen. Prüfen, ob der gewählte Monat und seine Werte zusammenpassen, der Fokus sichtbar bleibt und die komplette Seite abgebildet ist. Eine automatische Prüfung erfasst nur einen Teil der Anforderungen an die Barrierefreiheit.
-
-### Grenzen der lokalen Prüfung
-
-Lokaler Chrome, WebKit und der Originalcode von Home Assistant Core laufen hier auf macOS. Der isolierte Core-Test ersetzt den Supervisor im echten Heimnetz nicht. Die Plattform-Container werden im GitHub-Workflow gebaut. Die [Abnahme auf dem Zielgerät](#abnahme-vor-dem-dauerbetrieb) umfasst zusätzlich Login und Datenvergleich mit dem Portal, Hardware-Neustart und Wiederherstellung. Physische Touchgeräte, Screenreader und eigene Home-Assistant-Themes bleiben manuell zu prüfen.
-
-### Frühere Stände
-
-Die Berichte zu [0.3.0](docs/qa/2026-12-31-sensoren.md) und [0.2.1](docs/qa/2026-12-31-designreview.md) beschreiben die vorherigen Einrichtungswege. Die folgenden Ergebnisse zu 0.1.0 gelten nur für die damalige Version.
-
 ## Historisches Prüfprotokoll · 21. Dezember 2026
 
 **Stand 0.1.0** · 11 von 11 automatisierten Tests bestanden. Keine Freigabe für unbeaufsichtigten Produktivbetrieb vor dem Konto- und Supervisor-Test.
@@ -115,28 +127,3 @@ Die Berichte zu [0.3.0](docs/qa/2026-12-31-sensoren.md) und [0.2.1](docs/qa/2026
 | Linux arm64 | Docker-Build in ARM-VM, Startskript, SQLite-Modus 0600, Ablehnung eines direkten HTTP-Aufrufs mit 403, separater UI-Test als App-Benutzer in Chromium 156 ohne externes Netzwerk |
 | Linux amd64 | Docker-Build unter QEMU erfolgreich. Standardstart von Chromium in der Emulation scheiterte an CPU-/GPU-Prozessanforderungen. Der UI-Test gelang mit QEMU_CPU=max, direktem Chromium-Binary, Single-Process-Modus, deaktivierter GPU und längerem Timeout. Diese Hilfen sind nicht Teil des ausgelieferten Images. Nativer amd64-Test ausstehend |
 | Statisch | Python-Prüfung mit Ruff E9, F, I und B, JavaScript-Syntaxprüfung mit Node und YAML-Leseprüfung |
-
-### Frühere Containerprüfung wiederholen
-
-Im Ordner brunata_connect mit Python 3.12 und Docker ausführen.
-
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements-test.txt
-python -m playwright install chromium
-python -m unittest discover -s tests -v
-docker build -t brunata:test .
-docker run --rm --network none -i --user brunata brunata:test python - < tests/smoke.py
-```
-
-Der historische Browser-Test verwendete standardmäßig ein simuliertes Diagrammobjekt. Die damalige Prüfung des GitHub-Workflows stand noch aus.
-
-## Abnahme vor dem Dauerbetrieb
-
-- [ ] Native amd64-Ausführung und Installation über den Supervisor auf der Zielhardware testen. Ingress über Seitenleiste, Watchdog, Start nach Neustart und Wiederherstellung aus verschlüsseltem Backup prüfen.
-- [ ] Normalen Login mit eigenem Konto einschließlich Weiterleitungen und eventuell zusätzlicher Bestätigung testen. Niemals Zugangsdaten in Issues einfügen.
-- [ ] In der geschützten Ansicht Jahresauswahl, Frames, Schalter für kumulierte und witterungsbereinigte Werte, Zuordnung zur Wohnung, kWh und Sternchen an den tatsächlichen Portalwerten prüfen.
-- [ ] Alle sichtbaren Jahre mit dem Portal vergleichen. Den Test bei fehlendem Monat, Nullwert, Prognose und einer Korrektur wiederholen. Auf Zeitverzögerung beim Umschalten achten.
-- [ ] In einem frischen Home Assistant OS die Integration über den Marketplace hinzufügen. App-Installation bestätigen, im zweiten Tab anmelden und im ersten Tab Sensoren wählen. Ein einziges Gerät mit den gewählten Entitäten, Einheiten, Erkennung nach Neustart und Änderung der Auswahl prüfen.
-- [ ] Kontrolltermin bei vorhandenem Vormonat sowie Verhalten bei verzögerten Portalwerten und nach einer Verbindungsunterbrechung beobachten.

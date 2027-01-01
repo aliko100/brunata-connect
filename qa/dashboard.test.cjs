@@ -1,0 +1,236 @@
+'use strict'
+
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { dashboard, login, settings } = require('./dashboard-helpers.cjs')
+
+test('isolated ingress starts safely, retries a failed read and opens only the login step', async t => {
+  const { el, document, take, edit } = dashboard(t, { isolated: true })
+  assert.ok(el('overview').hidden && el('settings').hidden && el('settingsNav').disabled)
+  await take().reply('offline', 503)
+  assert.equal(el('retry').hidden, false)
+  el('retry').click()
+  await take().reply(login)
+  assert.equal(el('settings').hidden, false)
+  assert.equal(el('access').hidden, false)
+  assert.ok(el('retry').hidden && el('sensors').hidden && el('test').hidden)
+  assert.ok(el('password').required)
+  assert.equal(document.documentElement.dataset.scheme, 'dark')
+  edit('theme', 'light')
+  assert.equal(document.documentElement.dataset.scheme, 'light')
+})
+
+test('one setup submission reaches the report through import and sensor polling', async t => {
+  const ui = dashboard(t)
+  const { el, edit, take, poll, document, text } = ui
+  const initial = ui.state
+  await take().reply(login)
+  edit('email', initial.email)
+  edit('password', 'fixture')
+  el('save').click()
+  assert.ok(el('save').disabled && el('password').readOnly)
+  await take({ action: 'setup', email: initial.email, password: 'fixture' }).reply({
+    setup: 'import', email: initial.email, busy: true,
+  })
+  assert.equal(el('password').value, '')
+  assert.ok(el('retryImport').hidden && el('editLogin').hidden)
+  poll(1200)
+  await take().reply({ ...initial, setup: 'sensors', device_state: 'ready' })
+  assert.equal(document.activeElement, el('settingsTitle'))
+  assert.match(text('importResult'), /Februar 2026 · 0 kWh/)
+  assert.equal(el('discover').hidden, true)
+  assert.ok(el('deviceHelp').contains(el('integrations')))
+  assert.equal(el('integrations').getAttribute('href'), '/config/integrations/dashboard')
+  assert.equal(el('integrations').rel, 'noopener noreferrer')
+  poll(1200)
+  await take().reply(initial)
+  assert.ok(el('step').hidden && !el('overview').hidden)
+  assert.equal(document.activeElement, el('reportTitle'))
+  assert.equal(text('month'), '0 kWh')
+  assert.equal(el('password').required, false)
+  assert.equal(el('cardHint').hidden, false)
+})
+
+test('an interrupted import can be retried, then credentials corrected after rejection', async t => {
+  const { el, document, take, poll, text } = dashboard(t)
+  await take().reply({ ...login, email: 'demo', setup: 'import' })
+  el('editLogin').click()
+  assert.equal(document.activeElement, el('email'))
+  assert.equal(el('password').required, true)
+  poll()
+  await take().reply()
+  assert.equal(el('access').hidden, false)
+  el('password').value = 'invalid'
+  el('save').click()
+  await take({ action: 'setup', email: 'demo', password: 'invalid' }).reply({ busy: true })
+  poll(1200)
+  await take().reply({ setup: 'login', busy: false, blocked: true })
+  assert.equal(document.activeElement, el('password'))
+  assert.equal(el('password').value, '')
+  assert.match(text('message'), /Anmeldung fehlgeschlagen/)
+})
+
+test('retrying an interrupted import does not send credentials or duplicate the job', async t => {
+  const { el, document, take, poll } = dashboard(t)
+  await take().reply({ ...login, email: 'demo', setup: 'import' })
+  el('retryImport').click()
+  el('retryImport').click()
+  await take({ action: 'history' }).reply({ busy: true })
+  assert.equal(document.activeElement, el('importStatus'))
+  poll(1200)
+  await take().reply({ busy: false, sync_error: 'Daten fehlen.' })
+  assert.equal(el('retryImport').hidden, false)
+  assert.equal(el('importStatus').textContent, 'Daten fehlen.')
+})
+
+test('the last zero, missing target, earlier gaps and time of retrieval stay distinct', async t => {
+  const { take, poll, text } = dashboard(t)
+  await take().reply({
+    next: '2026-04-26T04:00:00Z', next_reason: 'check',
+    missing_months: ['2025-03', '2026-03'],
+    sync_result: { new: ['2026-02'], corrected: ['2026-01'] },
+  })
+  assert.equal(text('period'), 'Februar 2026')
+  assert.equal(text('month'), '0 kWh')
+  assert.equal(text('change'), '-50 %')
+  assert.match(text('missing'), /März 2026/)
+  assert.match(text('gaps'), /März 2025/)
+  assert.doesNotMatch(text('gaps'), /März 2026/)
+  assert.match(text('next'), /Kontrolle.*06:00.*Europe\/Berlin/)
+  assert.match(text('syncResult'), /Neu für Februar 2026.*Januar 2026 korrigiert/)
+  poll()
+  await take().reply({
+    settings: { ...settings, zone: 'Example/Unsupported' }, next_reason: 'retry',
+    sync_result: { new: [], corrected: [] },
+  })
+  assert.match(text('last'), /10:00 · UTC/)
+  assert.match(text('next'), /Wiederholung.*04:00 · UTC$/)
+  assert.match(text('syncResult'), /unverändert/)
+})
+
+test('incomplete totals stay empty and a forecast follows only its report year', async t => {
+  const ui = dashboard(t)
+  const { take, poll, el, edit, text } = ui
+  const data = ui.state.data
+  await take().reply({ data: { ...data, forecast_year: 112.5 } })
+  assert.match(text('forecast'), /2026.*112,5 kWh/)
+  edit('chartyear', '2025')
+  assert.ok(el('forecast').hidden)
+  edit('chartyear', '2026')
+  assert.equal(el('forecast').hidden, false)
+  poll()
+  await take().reply({
+    data: { ...data, year_to_date: null, change_percent: null, last_month: 0.0004,
+      monthly_kwh: { '2026-02': 0.0004 } },
+  })
+  assert.equal(text('month'), '0,0004 kWh')
+  assert.equal(text('total'), '–')
+  assert.equal(text('change'), '–')
+  assert.match(text('coverage'), /fehlen/)
+  assert.match(text('forecast'), /nicht verfügbar/)
+})
+
+test('manual conflict keeps the report and blocked automation offers one recovery path', async t => {
+  const { take, poll, el, text, document } = dashboard(t)
+  await take().reply()
+  el('manual').click()
+  await take({ action: 'manual' }).reply('Ein Abruf läuft bereits.', 409)
+  assert.match(text('message'), /läuft bereits/)
+  poll()
+  await take().reply({
+    blocked: true, sync_error: 'Anmeldung fehlgeschlagen.',
+    errors: [['2026-04-04T20:45:00+02:00', 'Testfehler']],
+  })
+  assert.equal(text('message').match(/Anmeldung/g).length, 1)
+  assert.match(text('last'), /erfolgreicher Abruf/)
+  assert.equal(el('report').hidden, false)
+  el('openErrors').click()
+  assert.ok(el('errorLog').open)
+  assert.equal(document.activeElement, el('errorHeading'))
+  assert.match(text('errors'), /Testfehler/)
+  el('overviewNav').click()
+  el('fixLogin').click()
+  assert.equal(document.activeElement, el('email'))
+})
+
+test('deleting access sends no password and keeps edits typed while the response is pending', async t => {
+  const { take, el, edit, window, text } = dashboard(t)
+  await take().reply()
+  el('settingsNav').click()
+  edit('password', 'old')
+  window.confirm = () => true
+  el('delete').click()
+  const removal = take({ action: 'delete' })
+  edit('email', 'new')
+  edit('password', 'new-draft')
+  await removal.reply({ email: '', can_reset: true })
+  assert.equal(el('password').value, 'new-draft')
+  assert.equal(el('email').value, 'new')
+  assert.ok(el('password').required)
+  assert.match(text('portal'), /noch nicht gespeichert/)
+  assert.equal(el('reset').hidden, false)
+  el('reset').click()
+  await take({ action: 'reset' }).reply({ ...login, can_reset: false })
+  assert.equal(el('password').value, '')
+  assert.ok(el('reset').hidden && el('overview').hidden)
+})
+
+test('schedule validates and links the offending field, preserving later edits across writes', async t => {
+  const { take, poll, el, edit, document, text } = dashboard(t)
+  await take().reply()
+  el('settingsNav').click()
+  edit('regular', '21')
+  edit('check', '20')
+  el('schedule').querySelector('button').click()
+  assert.equal(document.activeElement, el('check'))
+  assert.equal(el('check').getAttribute('aria-invalid'), 'true')
+  assert.equal(el('check').getAttribute('aria-describedby'), 'dayError')
+  edit('check', '27')
+  assert.equal(text('dayError'), '')
+  assert.equal(el('check').hasAttribute('aria-invalid'), false)
+  const update = { ...settings, regular: 21, check: 27 }
+  el('schedule').querySelector('button').click()
+  edit('regular', '22')
+  await take({ action: 'schedule', settings: update }).reply({ settings: update })
+  assert.match(text('schedule'), /noch nicht gespeichert/)
+  poll()
+  await take().reply()
+  assert.equal(el('regular').value, '22')
+})
+
+test('failed sensor setup keeps consumption available and lets the user reconnect later', async t => {
+  const { el, take, poll, document, text } = dashboard(t)
+  await take().reply({ setup: 'sensors', device_state: 'error' })
+  assert.equal(el('finishSetup').hidden, false)
+  assert.match(text('deviceState'), /fehlgeschlagen/)
+  el('finishSetup').click()
+  await take({ action: 'finish_setup' }).reply({ setup: 'done' })
+  assert.equal(el('overview').hidden, false)
+  assert.equal(text('month'), '0 kWh')
+  el('openDevice').click()
+  assert.equal(document.activeElement, el('discover'))
+  el('discover').click()
+  await take({ action: 'discover' }).reply({ device_state: 'connecting' })
+  assert.equal(document.activeElement, el('deviceState'))
+  poll(1200)
+  await take().reply({ device_state: 'ready' })
+  assert.equal(el('integrations').hidden, false)
+  assert.ok(el('deviceActions').contains(el('integrations')))
+  assert.equal(document.activeElement, el('deviceState'))
+})
+
+test('a late save keeps a newer username without retaining the password sent for the old one', async t => {
+  const { el, take, edit, text } = dashboard(t)
+  await take().reply()
+  el('settingsNav').click()
+  edit('email', 'first')
+  edit('password', 'synthetic')
+  el('save').click()
+  const save = take({ action: 'save', email: 'first', password: 'synthetic' })
+  edit('email', 'second')
+  await save.reply({ email: 'first' })
+  assert.equal(el('email').value, 'second')
+  assert.equal(el('password').value, '')
+  assert.ok(el('password').required)
+  assert.match(text('portal'), /noch nicht gespeichert/)
+})

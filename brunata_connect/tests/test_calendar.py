@@ -1,22 +1,20 @@
-import os
+import json
 import tempfile
 import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from playwright.async_api import async_playwright
-
-from app import portal
+from app import monthly
 from app.model import Store
 from app.server import Connect
 
 
 class CalendarTests(unittest.IsolatedAsyncioTestCase):
-    async def test_german_midnight_in_utc_browser(self):
+    def test_berlin_midnight_with_december_forecast(self):
         points = [
             {
                 "x": int(
-                    datetime(2026, m, 1, tzinfo=portal.PORTAL_ZONE).timestamp() * 1000
+                    datetime(2026, m, 1, tzinfo=monthly.PORTAL_ZONE).timestamp() * 1000
                 ),
                 "y": m,
                 "isHochrechnung": m == 12,
@@ -24,33 +22,15 @@ class CalendarTests(unittest.IsolatedAsyncioTestCase):
             for m in range(1, 13)
         ]
         expected = {(f"2026-{m:02}", m == 12): m for m in range(1, 13)}
-        import json
-
-        doc = portal.MonthlyPage()
+        doc = monthly.MonthlyPage()
         series = [{"name": "Ausgewählter Abrechnungszeitraum", "data": points}]
         doc.feed(
             '<script type="text/plain" data-chart-id="demo">Monatsvergleich Heizung kWh 01.01.2026 - 31.12.2026 series:'
             + json.dumps(series, ensure_ascii=False)
             + "</script>"
         )
-        self.assertEqual(portal.decode_chart(doc, 2026), expected)
-        async with async_playwright() as pw:
-            browser = await pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
-            page = await browser.new_page(timezone_id="UTC")
-            await page.set_content('<div id="chart">kWh</div>')
-            await page.evaluate(
-                """points => {
-              window.Highcharts={charts:[{renderTo:document.getElementById('chart'),
-                subtitle:{textStr:'01.01.2026 - 31.12.2026'},
-                series:[{name:'Ausgewählter Abrechnungszeitraum',visible:true,options:{},
-                  points:points.map(p=>({...p,options:{}}))}]}]}
-            }""",
-                points,
-            )
-            self.assertEqual(
-                await portal.selected_rows(page.main_frame, 2026, True), expected
-            )
-            await browser.close()
+        doc.close()
+        self.assertEqual(monthly.decode_chart(doc, 2026), expected)
 
     async def test_auto_repair_once_and_preserve_credentials(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,10 +54,16 @@ class CalendarTests(unittest.IsolatedAsyncioTestCase):
                 ("2025-02", False): 20,
                 ("2025-12", True): 40,
             }
-            with patch("app.portal.fetch", return_value=correct) as client:
+            with (
+                patch("app.portal.fetch", return_value=correct) as client,
+                patch.object(app.discovery, "start"),
+            ):
                 app.repair_on_start()
                 await app.job
-                client.assert_awaited_once_with(app.db.get("login"), "history")
+                client.assert_awaited_once_with(
+                    app.db.get("login"), "history", years=set(),
+                    mark_pending=app.mark_login_pending,
+                )
             self.assertFalse(app.db.needs_repair)
             self.assertEqual(
                 app.db.months(False), {"2024-12": 15, "2025-01": 10, "2025-02": 20}

@@ -12,4 +12,4 @@ Grundlage sind die [Nutzeraufgaben und Freigabegrenzen](../specs/2027-01-01-verb
 | Bedienung und Kontostand | `brunata_connect/app/static/index.html`, `app.js`, `style.css`, `dashboard/card.js` | Tarifwechsel und Zahlungen erfassen, ändern und entfernen. Gleicher Zeitraum und gleiche Differenz in Ingress und Karte. Keine Hochrechnung. |
 | Abnahme | `TESTS.md`, `brunata_connect/DOCS.md`, `docs/qa/`, Versionsdateien und Roadmap | Je Versionsstand vollständige Tests und Starttest, HA Core, Ruff, JavaScript, Screenshots in acht Breiten, hell/dunkel, Zoom, Touch und Tastatur. Unabhängige technische und visuelle Nachprüfung. |
 
-Die Befehle stehen in [TESTS.md](../../TESTS.md). Je Paket zuerst die fehlschlagende Prüfung, danach gezielt und integriert prüfen. Versionszweige bleiben bis zur Freigabe lokal.
+Die Befehle stehen in [TESTS.md](../../../TESTS.md). Je Paket zuerst die fehlschlagende Prüfung, danach gezielt und integriert prüfen. Versionszweige bleiben bis zur Freigabe lokal.

@@ -1,6 +1,6 @@
 FROM python:3.12-slim-trixie
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp CHROMIUM=/usr/bin/chromium
-RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates fonts-liberation tzdata gosu \
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata gosu \
     && rm -rf /var/lib/apt/lists/* && useradd --system --uid 10001 --home-dir /tmp brunata
 WORKDIR /opt/brunata
 COPY requirements.txt .

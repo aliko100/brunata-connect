@@ -1,5 +1,6 @@
 import unittest
 from datetime import date, datetime
+from decimal import Decimal
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -7,7 +8,7 @@ from zoneinfo import ZoneInfo
 from aiohttp.test_utils import AioHTTPTestCase
 from aiohttp.web import HTTPConflict
 
-from app import portal
+from app import monthly, portal
 from app.model import DEFAULT, Store, previous, schedule, settings
 from app.server import Connect, create
 
@@ -23,39 +24,12 @@ class Core(unittest.TestCase):
         self.db.put(login={"email": "demo"}, since=berlin("2026-01-01").timestamp())
 
     def test_numbers(self):
-        self.assertEqual(portal.number("1.234,56 kWh*"), portal.Decimal("1234.56"))
-        self.assertEqual(portal.number(0), 0)
-        self.assertIsNone(portal.number("–"))
-        for bad in ["12.34", "abc", -1, float("nan")]:
-            with self.assertRaises(portal.FormatError):
-                portal.number(bad)
-
-    def test_chart(self):
-        s = {
-            "name": "Heizung 2026",
-            "unit": "kWh",
-            "points": [
-                {"label": k, "value": v}
-                for k, v in [
-                    ("Jan", 0),
-                    ("Feb", None),
-                    ("März*", "12,3"),
-                    ("Apr", "3*"),
-                ]
-            ],
-        }
-        self.assertEqual(
-            portal.parse([s]),
-            {
-                ("2026-01", False): 0,
-                ("2026-03", True): portal.Decimal("12.3"),
-                ("2026-04", True): 3,
-            },
-        )
-        with self.assertRaises(portal.FormatError):
-            portal.parse([dict(s, name="witterungsbereinigt")])
-        with self.assertRaises(portal.FormatError):
-            portal.parse([s, dict(s, points=[{"label": "Jan", "value": 10}])])
+        self.assertEqual(monthly.number("1.234,56 kWh*"), Decimal("1234.56"))
+        self.assertEqual(monthly.number(0), 0)
+        self.assertIsNone(monthly.number("–"))
+        for bad in ["12.34", "abc", "1\u200b2", -1, float("nan")]:
+            with self.assertRaises(monthly.FormatError):
+                monthly.number(bad)
 
     def test_year(self):
         self.assertEqual(previous(date(2027, 1, 1)), "2026-12")

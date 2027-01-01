@@ -36,7 +36,7 @@ Im Test mit zwei Fenstern übernahm die Übersicht nach einem Tarifwechsel sofor
 
 ## Was die Bilder belegen
 
-Die [reproduzierbare Prüfung](../../brunata_connect/tests/visual_qa.py) lieferte 76 Chrome- und 62 WebKit-Aufnahmen. Alle 138 Zustände wurden visuell in Gruppen und bei Auffälligkeiten in Originalgröße geprüft. Die Übersicht wurde pro Engine hell und dunkel bei 320, 360, 390, 430, 768, 1024, 1440 und 1920 CSS-Pixeln aufgenommen. Nähere Einzelheiten stehen im [Prüfprotokoll](../../TESTS.md).
+Die reproduzierbare Prüfung (`tests/visual_qa.py` im damaligen Stand) lieferte 76 Chrome- und 62 WebKit-Aufnahmen. Alle 138 Zustände wurden visuell in Gruppen und bei Auffälligkeiten in Originalgröße geprüft. Die Übersicht wurde pro Engine hell und dunkel bei 320, 360, 390, 430, 768, 1024, 1440 und 1920 CSS-Pixeln aufgenommen. Nähere Einzelheiten stehen im [Prüfprotokoll](../../TESTS.md).
 
 - **Fachliche Plausibilität** Bei 406,7 kWh im November und 2.554,2 kWh seit Januar zeigt die Testwohnung bei 12,7 ct/kWh und 6,90 € je Monat ungefähr 58,55 € bzw. 400,28 €. Der Vergleich mit 2.893,7 kWh im Vorjahreszeitraum ergibt −11,73 %. Die schraffierte Dezemberprognose von 590 kWh erscheint nur im Diagramm und in der Jahresprognose von 3.144,2 kWh.
 - **Zwei Fenster** Die beiden Browser zeigen bei 320 px hell und 1440 px dunkel den erhaltenen Entwurf mit 13,5 ct/kWh und 6,90 €/Monat. Nach dem Tarifwechsel auf dem zweiten Gerät rechnet die Übersicht mit den gespeicherten 15 ct/kWh und 3 €/Monat. Für 2.554,2 kWh in elf Monaten ergeben sich 416,13 €.

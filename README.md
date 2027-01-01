@@ -2,11 +2,11 @@
 
 ![Projektlogo](brunata_connect/logo.png)
 
-Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth. Die App liest die Monatsansicht über Chromium und hält den Verlauf in SQLite. Die Integration stellt die ausgewählten Sensoren und eine [Lovelace-Karte](brunata_connect/DOCS.md#lovelace-karte) in Home Assistant bereit.
+Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung im BRUNATA-METRONA-Portal Köln/Hürth. Die App ruft die Heizmonate direkt über HTTPS ab und speichert den Verlauf lokal in SQLite. Die Integration stellt die ausgewählten Sensoren und eine [Lovelace-Karte](brunata_connect/DOCS.md#lovelace-karte) in Home Assistant bereit.
 
 **[BRUNATA Connect im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&repository=brunata-connect&category=integration)**
 
-Dieses Quellpaket hat den Stand **0.5.0**. Der Marketplace zeigt die für das Repository veröffentlichte Version.
+Dieses Quellpaket hat den Stand **0.5.1**. Der Marketplace zeigt die für das Repository veröffentlichte Version.
 
 Installiere die Integration und bestätige die Einrichtung der App. Melde dich im neuen Tab mit deinem BRUNATA-Zugang an. Nach dem Import wählst du im ersten Tab deine Sensoren aus. Für die Karte muss **Heizverbrauch im letzten Abrechnungsmonat** aktiv sein. Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar.
 
@@ -21,7 +21,10 @@ Installiere die Integration und bestätige die Einrichtung der App. Melde dich i
 
 | Modul | Aufgabe |
 | --- | --- |
-| app/portal.py | Ein frisches Playwright-Profil je Abruf, gewöhnliches Login, Highcharts und Jahresauswahl |
+| app/account.py | Anmeldung mit einer frischen Sitzung, Prüfung der Bewohnerrolle und der Heizungsübersicht |
+| app/portal.py | Koordiniert den Zugriff und meldet eine noch unbestätigte Anmeldung |
+| app/monthly_client.py und app/monthly_http.py | Begrenzter HTTPS-Abruf, Jahresauswahl und Nachladen verfügbarer Lückenjahre |
+| app/monthly.py | Prüfung von Abrechnungszeitraum, Einheit, Messwerten und Prognosemerkmalen |
 | app/model.py | Kalenderlogik, SQLite, Lückenerkennung und Jahresvergleich |
 | app/tariff.py | Tarife nach Gültigkeitsmonat, Abschläge und centgenaue Rundung der Schätzungen |
 | app/server.py | Ingress, Eingabeprüfung, Zeitplan, Sperre für parallele Aufträge und Fehlerbehandlung |
@@ -31,7 +34,7 @@ Installiere die Integration und bestätige die Einrichtung der App. Melde dich i
 | dashboard | Quellcode und lokaler Build der Lovelace-Karte mit den Farben und dem Monatsvergleich der App |
 | custom_components/brunata_connect/provision.py | Prüft die App-Quelle, verwendet vorhandene Installationen und lässt den Supervisor die App bei Bedarf installieren und starten |
 
-Der öffentlich zugängliche Login wird dynamisch geladen. Nach der Anmeldung liest die App zunächst die HTML-Antwort des Monatsvergleichs per HTTP. Bei nicht unterstützten Diagrammoptionen wertet sie die gerenderte Ansicht einschließlich SVG-Beschriftungen aus. Der Abruf lässt sich im Protokoll der App nachvollziehen. Der Client verwendet die bekannte [Anmeldung](https://online.brunata-koeln.de/legacy/login?returnUrl=/dashboard) und den [Monatsvergleich](https://online.brunata-koeln.de/legacy/Uvi/Nutzer/MonthCompare?mediumType=Heizung). Er sucht auch in eingebetteten Frames. Es werden keine internen Anmeldeanfragen nachgebaut.
+Die App meldet sich für jeden Abruf einmal am [Kölner Bewohnerportal](https://online.brunata-koeln.de/legacy/login) an. Sie liest die Daten aus der Antwort des [Heizungsvergleichs](https://online.brunata-koeln.de/legacy/Uvi/Nutzer/MonthCompare?mediumType=Heizung), ohne Skripte der Website auszuführen. Bei einer zusätzlichen Bestätigung, unklarer Zuordnung oder einem veränderten Datenformat bleibt der bisherige Verlauf erhalten. Es gibt keinen zweiten Anmeldeweg. [Abgleich beider Importer](docs/qa/2027-01-01-importvergleich.md)
 
 ## In Home Assistant installieren
 
@@ -39,11 +42,11 @@ Voraussetzungen sind Home Assistant OS mit Supervisor, Administratorzugriff, ein
 
 Falls der Direktlink nicht funktioniert, füge unter **Einstellungen → Marketplace** die Adresse `https://github.com/aliko100/brunata-connect` als benutzerdefiniertes Repository hinzu. Wähle **Integration**. Die Einrichtung übernimmt nach deiner Bestätigung auch die App-Installation. [Vollständige Anleitung](brunata_connect/DOCS.md)
 
-**Bereits 0.3.x oder 0.4.0 installiert?** Aktualisiere die App und die Integration und behalte deine Daten. [Hinweise zum Update](brunata_connect/DOCS.md#vorhandene-installationen)
+**Schon eingerichtet?** Ein Update von 0.5.0 braucht keine neue Einrichtung. Aktualisiere auch die Integration, wenn du noch eine ältere Version verwendest. [Hinweise zum Update](brunata_connect/DOCS.md#vorhandene-installationen)
 
 ## Entwicklung
 
-Für die Tests werden `brunata_connect`, `custom_components` und `dashboard` benötigt. Führe nach Änderungen an Kartencode, gemeinsamen Farben oder Diagramm im Projektstamm `python dashboard/build.py` aus. Der Test prüft die ausgelieferte Datei auf Übereinstimmung. Das Dockerfile verwendet ein explizites Python-Basisimage und das Debian-Chromium der Zielarchitektur.
+Die [Prüfanleitung](TESTS.md) beschreibt die Python-Tests, den lokalen Starttest und die Interaktionstests in `qa/`. Nach Änderungen an Kartencode, gemeinsamen Farben oder Diagramm im Projektstamm `python dashboard/build.py` ausführen. Die CI prüft die ausgelieferte Datei auf Übereinstimmung. Das App-Image enthält die Python-Anwendung und ihre statischen Dateien. Node.js und die Testpakete gehören ausschließlich zur Entwicklung.
 
 Bei Änderungen die Version in config.yaml erhöhen und CHANGELOG.md ergänzen. Das Repository und der App-Slug sollten stabil bleiben. Der Workflow baut und prüft beide Plattformen, ohne Pakete zu veröffentlichen.
 
