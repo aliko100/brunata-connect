@@ -15,7 +15,7 @@ Mode: Operate. Die bisherige Verbrauchsansicht wird erweitert. Wer am hellen Kü
 
 **OWN-WORLD** Die Hausmarke, Petrol und Mint der vorhandenen App, ein kühles Neutral für den Vorjahreswert, tabellarische Zahlen und klare Trenner. Die schraffierte Prognose beginnt genau dort, wo Messungen enden oder fehlen.
 
-**STORY** Datenstand prüfen, Verbrauch und Schätzkosten einordnen, einen Monat mit dem Vorjahr vergleichen und bei Bedarf Tarif oder Zugang bearbeiten.
+**STORY** Datenstand prüfen, Verbrauch und geschätzte Kosten einordnen, zwei Jahre vergleichen und Zahlungen für den aktuellen Messzeitraum abgleichen. Tarifänderungen und Abschläge werden unter Einstellungen erfasst.
 
 **FIRST VIEWPORT** Kompakte Kopfzeile mit Verbrauch und Einstellungen. Abrufzeit und Aktion beim Titel. Letzter Messwert, Jahressumme, Veränderung und Kosten vor einem gemeinsamen, per Touch, Fokus und Maus lesbaren Jahresdiagramm. Beim Erststart öffnet sich der einspaltige Portalzugang in einem eigenen Tab. Nach dem Import verweist die App auf die Sensorauswahl im ersten Tab. Nach dem ersten Sensorabruf erscheint die Übersicht. Tarif und Zeitplan stehen erst in der eingerichteten App.
 

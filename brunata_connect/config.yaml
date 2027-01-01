@@ -1,7 +1,7 @@
 name: BRUNATA Connect
 url: https://github.com/aliko100/brunata-connect
 slug: brunata_connect
-version: "0.3.1"
+version: "0.5.0"
 description: Monatliche Heizverbräuche aus dem BRUNATA-Portal Köln/Hürth mit lokaler Historie und optionalen Sensoren
 arch:
   - aarch64

@@ -15,7 +15,7 @@
       },
       "user": {
         "title": "BRUNATA Connect",
-        "description": "Which sensors would you like to use in Home Assistant?",
+        "description": "Which sensors would you like to use in Home Assistant?\n\nUsers with read access to monthly consumption can also see history, forecasts, estimated costs, total payments and the balance.",
         "data": {
           "sensors": "Sensors"
         }
@@ -46,7 +46,7 @@
   "options": {
     "step": {
       "init": {
-        "description": "Deselected sensors will be removed from the device.",
+        "description": "Deselected sensors will be removed from the device.\n\nUsers with read access to monthly consumption can also see history, forecasts, estimated costs, total payments and the balance.",
         "data": {
           "sensors": "Sensors"
         }

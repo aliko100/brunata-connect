@@ -51,17 +51,63 @@
     return key
   }
 
+  function comparison(report, legend, rows, year, base) {
+    if (!base) {
+      legend.append(keyItem('actual', year))
+      report.textContent = 'Messwerte liegen nur für ' + year + ' vor.'
+      return
+    }
+    const common = rows.filter(row => row.current.kind === 'actual' && row.previous.kind === 'actual')
+    if (!common.length) {
+      legend.append(keyItem('actual', year), keyItem('prior', base))
+      report.textContent = 'Keine gemeinsamen Monate mit Messwerten.'
+      return
+    }
+    // Compress consecutive months only. A gap must never look like a measured month.
+    const ranges = []
+    for (let i = 0; i < common.length; i++) {
+      const first = common[i]
+      while (common[i + 1]?.index === common[i].index + 1) i++
+      const last = common[i]
+      ranges.push(first.name.slice(0, 3) + (first === last ? '' : '–' + last.name.slice(0, 3)))
+    }
+    const total = common.reduce((sum, row) => sum + row.current.value, 0)
+    const basis = common.reduce((sum, row) => sum + row.previous.value, 0)
+    const coverage = element('div', '', 'Messwerte in beiden Jahren · ' + common.length + ' von 12 Monaten · ')
+    ranges.forEach((range, index) => {
+      if (index) coverage.append(', ')
+      coverage.append(element('span', 'chart-range', range))
+    })
+    const values = element('div', 'chart-totals')
+    values.append(keyItem('actual', year + ' · ' + quantity(total) + ' kWh'),
+                  keyItem('prior', base + ' · ' + quantity(basis) + ' kWh'))
+    if (basis === 0) {
+      values.append('Keine prozentuale Änderung berechenbar bei 0 kWh im Vergleichsjahr.')
+    } else {
+      const change = 100 * (total / basis - 1)
+      const delta = change.toLocaleString('de-DE', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
+      const difference = element('span')
+      difference.append(element('strong', '', delta + ' %'), ' gegenüber ' + base)
+      values.append(difference)
+    }
+    report.replaceChildren(coverage, values)
+  }
+
   function createChart(host) {
     // All markup is static. Insert status values exclusively as text.
     host.innerHTML = `
       <div class="chart-heading">
         <h2>Monatsvergleich</h2>
-        <select id="chartyear" aria-label="Diagrammjahr"></select>
+        <div class="chart-years">
+          <label>Jahr<select id="chartyear"></select></label>
+          <label>Vergleichsjahr<select id="comparisonyear"></select></label>
+        </div>
       </div>
+      <div class="chart-comparison" aria-live="polite" aria-atomic="true"></div>
       <div class="chart-legend"></div>
       <div class="chart-plot">
         <div class="chart-axis"></div>
-        <div id="bars"></div>
+        <div id="bars"><span class="month-prompt">Monat wählen</span></div>
       </div>
       <div class="chart-reader">
         <button type="button" aria-label="Vorheriger Monat">
@@ -80,13 +126,16 @@
 
     const find = selector => host.querySelector(selector)
     const year = find('#chartyear')
+    const base = find('#comparisonyear')
     const bars = find('#bars')
     const tip = find('[role=tooltip]')
     const hint = find('.chart-hint')
     const [back, next] = host.querySelectorAll('.chart-reader button')
-    let status, requestedYear, rows, selected, signature
+    let status, rows, selected, displayed, signature
+    let primaryYear, comparisonYear, manual = false
 
     function show(index, preview = false) {
+      displayed = index
       if (!preview) {
         selected = index
         buttons.forEach((button, i) => button.tabIndex = i === index ? 0 : -1)
@@ -95,9 +144,9 @@
       buttons.forEach((button, i) => button.classList.toggle('selected', i === index))
       tip.replaceChildren(
         element('strong', '', name),
-        element('span', '', year.value + ' · ' + current.label),
-        element('span', '', (year.value - 1) + ' · ' + previous.label)
+        element('span', '', year.value + ' · ' + current.label)
       )
+      if (previous) tip.append(element('span', '', base.value + ' · ' + previous.label))
       hint.hidden = true
       tip.hidden = false
     }
@@ -145,16 +194,20 @@
     }
 
     function draw(reset) {
-      const y = Number(year.value)
+      const y = year.value
+      const prior = base.value
+      primaryYear = y
+      comparisonYear = prior
       rows = names.map((name, index) => ({
-        name, current: reading(status, y, index), previous: reading(status, y - 1, index)
+        name, index, current: reading(status, y, index),
+        previous: prior ? reading(status, prior, index) : null
       }))
-      const prior = rows.some(row => row.previous.value != null)
       const readings = rows.flatMap(row => prior ? [row.current, row.previous] : [row.current])
       const step = scale(Math.max(...readings.map(item => item.value ?? 0)))
+      const report = find('.chart-comparison')
       const legend = find('.chart-legend')
-      legend.replaceChildren(keyItem('actual', String(y)))
-      legend.append(prior ? keyItem('prior', String(y - 1)) : 'Keine Werte für ' + (y - 1))
+      legend.replaceChildren()
+      comparison(report, legend, rows, y, prior)
       if (readings.some(item => item.kind === 'forecast')) legend.append(keyItem('forecast', 'Prognose'))
       if (readings.some(item => item.value === 0)) legend.append(keyItem('zero', '0 kWh'))
       if (readings.some(item => item.kind === 'missing')) legend.append(keyItem('missing', 'Fehlt'))
@@ -169,7 +222,7 @@
         axis.append(tick)
       }
       const header = element('tr')
-      for (const title of ['Monat', y, y - 1]) header.append(element('th', '', title))
+      for (const title of ['Monat', y, prior].filter(Boolean)) header.append(element('th', '', title))
       find('thead').replaceChildren(header)
       const body = find('tbody')
       body.replaceChildren()
@@ -177,40 +230,55 @@
         const button = buttons[i]
         const short = name.slice(0, 3)
         const month = short === name ? name : short + ' · ' + name
-        button.setAttribute('aria-label', month + ' ' + y + ', ' + current.label + ', ' + (y - 1) + ', ' + previous.label)
+        button.setAttribute('aria-label', month + ' ' + y + ', ' + current.label +
+          (prior ? ', ' + prior + ', ' + previous.label : ''))
         const pair = element('span', 'pair')
         pair.style.setProperty('--month-index', i)
         pair.append(column(current, false, step * 4))
         if (prior) pair.append(column(previous, true, step * 4))
         button.replaceChildren(pair, element('span', 'month-label', short))
         const row = element('tr')
-        row.append(element('th', '', name), element('td', '', current.label), element('td', '', previous.label))
+        row.append(element('th', '', name), element('td', '', current.label))
+        if (prior) row.append(element('td', '', previous.label))
         body.append(row)
       })
       if (reset) {
         const last = rows.findLastIndex(row => row.current.kind === 'actual')
         show(last < 0 ? 0 : last)
-      } else if (!tip.hidden) show(selected)
+      } else if (!tip.hidden) show(displayed, displayed !== selected)
     }
 
-    year.onchange = () => {
-      requestedYear = year.value
-      draw(true)
+    year.onchange = base.onchange = event => {
+      // Choosing the other series swaps the pair, even with just two years.
+      if (year.value === base.value) {
+        const other = event.target === year ? base : year
+        other.value = event.target === year ? primaryYear : comparisonYear
+      }
+      manual = true
+      draw(year.value !== primaryYear)
     }
     return data => {
       const actual = data.data?.monthly_kwh ?? {}
-      const forecasts = data.forecast_kwh ?? {}
-      const latest = data.data?.last_month_period ?? data.target
-      const updated = JSON.stringify([data.target, latest, actual, forecasts])
+      const updated = JSON.stringify([data.target, actual, data.forecast_kwh])
       if (updated === signature) return
       signature = updated
       status = data
-      const dates = [data.target, ...Object.keys(actual), ...Object.keys(forecasts)]
+      const dates = Object.keys(actual).filter(date => actual[date] != null)
       const years = [...new Set(dates.map(date => date.slice(0, 4)))].sort().reverse()
-      if (!years.includes(requestedYear)) requestedYear = null
-      const current = requestedYear ?? latest.slice(0, 4)
+      if (!years.length) {
+        host.removeEventListener('keydown', dismiss)
+        document.removeEventListener('keydown', dismissHover)
+        host.textContent = 'Noch keine Messwerte vorhanden.'
+        charts.delete(host)
+        return
+      }
+      const current = manual && years.includes(primaryYear) ? primaryYear : years[0]
+      const prior = manual && years.includes(comparisonYear) && comparisonYear !== current
+        ? comparisonYear : years.find(y => y !== current)
       const reset = year.value !== current
+      find('.chart-years').hidden = !prior
       year.replaceChildren(...years.map(y => new Option(y, y, false, y === current)))
+      base.replaceChildren(...(prior ? years.map(y => new Option(y, y, false, y === prior)) : []))
       draw(reset)
     }
   }

@@ -26,13 +26,24 @@ SENSORS = (
 DEFAULT = ["last_month", "year_to_date"]
 
 
-async def read(hass, token, host):
+async def async_setup(hass, config):
+    """Expose the card once, also when the frontend starts after this component."""
+    from homeassistant.setup import async_when_setup
+
+    from .dashboard import register_card
+
+    async_when_setup(hass, "frontend", register_card)
+    return True
+
+
+async def read(hass, token, host, *, dashboard=False):
     if host not in HOSTS.values():
         raise UpdateFailed("Unbekannte App")
     try:
         async with async_get_clientsession(hass).get(
             f"http://{host}:8099/device/v1",
             headers={"Authorization": "Bearer " + token},
+            params={"view": "dashboard"} if dashboard else None,
             allow_redirects=False,
             timeout=ClientTimeout(total=8),
         ) as response:
@@ -59,7 +70,10 @@ async def async_setup_entry(hass, entry):
 
     async def refresh():
         try:
-            return await read(hass, entry.data["token"], entry.data["host"])
+            return await read(
+                hass, entry.data["token"], entry.data["host"],
+                dashboard="last_month" in entry.options.get("sensors", DEFAULT),
+            )
         except PermissionError as err:
             raise UpdateFailed("Verbinde die App erneut mit Home Assistant.") from err
 

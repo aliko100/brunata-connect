@@ -79,7 +79,7 @@ class ChartTests(unittest.TestCase):
         self.months.last.tap()
         self.assertIn("Dezember", self.tip.inner_text())
 
-    def test_year_and_focus_survive_poll_without_previous_year(self):
+    def test_year_swap_and_focus_survive_poll(self):
         year = self.page.locator("#chartyear")
         year.select_option("2025")
         self.months.first.focus()
@@ -87,8 +87,8 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(year.input_value(), "2025")
         self.assertTrue(self.months.first.evaluate("el => el === document.activeElement"))
         self.assertIn("800 kWh", self.tip.inner_text())
-        self.assertIn("2024", self.page.locator("#chart").inner_text())
-        self.assertEqual(self.months.locator(".prior").count(), 0)
+        self.assertIn("2026", self.tip.inner_text())
+        self.assertEqual(self.months.locator(".prior").count(), 12)
 
     def test_touch_controls_and_long_values_fit_without_scroll(self):
         self.render({**STATUS, "forecast_kwh": {"2026-12": 123456789.123}})
@@ -204,6 +204,22 @@ class ChartTests(unittest.TestCase):
         self.render({**STATUS, "busy": True})
         self.assertIn("März", self.tip.inner_text())
 
+    def test_compact_month_keypad_is_separate_from_highlighted_columns(self):
+        page = self.page
+        label = page.get_by_text("Monat wählen", exact=True)
+        self.assertFalse(label.is_visible())
+        page.set_viewport_size({"width": 320, "height": 640})
+        session = page.context.new_cdp_session(page)
+        for size in (16, 32):
+            session.send("Page.setFontSizes", {"fontSizes": {"standard": size}})
+            self.assertTrue(label.is_visible())
+            self.months.first.tap()
+            pair = self.months.first.locator(".pair")
+            self.assertGreaterEqual(label.bounding_box()["y"], pair.bounding_box()["y"] + pair.bounding_box()["height"])
+            self.assertNotEqual(pair.evaluate("el => getComputedStyle(el).outlineStyle"), "none")
+            self.months.last.tap()
+            self.assertEqual(pair.evaluate("el => getComputedStyle(el).outlineStyle"), "none")
+
     def test_double_standard_font_keeps_labels_inside_touch_targets(self):
         session = self.page.context.new_cdp_session(self.page)
         session.send("Page.setFontSizes", {"fontSizes": {"standard": 32}})
@@ -249,6 +265,8 @@ class ChartTests(unittest.TestCase):
 
     def test_tab_enters_selected_month_and_leaves_plot_in_one_step(self):
         self.page.locator("#chartyear").focus()
+        self.page.keyboard.press("Tab")
+        self.assertTrue(self.page.locator("#comparisonyear").evaluate("e => e === document.activeElement"))
         for key, index in (("Tab", 1), ("Home", 0), ("ArrowRight", 1), ("End", 11), ("ArrowLeft", 10)):
             self.page.keyboard.press(key)
             self.assertTrue(self.months.nth(index).evaluate("b => document.activeElement === b"), key)

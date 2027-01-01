@@ -16,8 +16,8 @@ Die Integration legt ein Gerät mit den ausgewählten Sensoren an. Die App über
 
 ## Vorhandene Installationen
 
-- **0.3.0 ist bereits eingerichtet.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme). Aktualisiere die App unter **Einstellungen → Apps** und die Integration im Marketplace auf **0.3.1**. Starte Home Assistant nach dem Update der Integration neu. Bestehende Geräte und die Sensorauswahl bleiben erhalten. Die App muss nicht gelöscht werden.
-- **Nur die App ist vorhanden.** Aktualisiere sie auf 0.3.1 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
+- **0.3.x oder 0.4.0 ist bereits eingerichtet.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme). Aktualisiere die App unter **Einstellungen → Apps** und die Integration im Marketplace auf **0.5.0**. Starte Home Assistant nach dem Update der Integration neu. Bestehende Geräte und die Sensorauswahl bleiben erhalten. Die App muss nicht gelöscht werden.
+- **Nur die App ist vorhanden.** Aktualisiere sie auf 0.5.0 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
 - **Ältere Version mit MQTT.** Beachte vor dem Wechsel den [Hinweis zum Umstieg](#umstieg-von-02x).
 
 Zum Ändern der Sensorauswahl öffne **Einstellungen → Geräte & Dienste → BRUNATA Connect → Konfigurieren**. Abgewählte Sensoren werden aus dem Gerät entfernt. Prüfe vor dem Abwählen, ob eine Automation oder ein Dashboard den Sensor nutzt.
@@ -55,33 +55,65 @@ Für einen isolierten Entwicklungstest kopiere den App-Ordner `brunata_connect` 
 
 Die Integration liest die App einmal pro Minute über das interne Netz. Dadurch entstehen keine zusätzlichen Portalabrufe. Bei einer Lücke bleibt die entsprechende Summe unbekannt. Die Sensoren liefern zeitversetzte Periodenwerte mit möglichen Korrekturen. Sie sind keine fortlaufenden Zähler für das Energie-Dashboard. Die Integration schreibt keine rückdatierten Recorder-Statistiken.
 
+## Lovelace-Karte
+
+1. Aktualisiere App und Integration auf **0.5.0**, starte Home Assistant neu und lade das Dashboard neu. Unter **Geräte & Dienste → BRUNATA Connect → Konfigurieren** muss **Heizverbrauch im letzten Abrechnungsmonat** ausgewählt sein.
+2. Öffne dein gewünschtes Dashboard. Wähle **Dashboard bearbeiten → Karte hinzufügen → Nach Karte** und suche nach **BRUNATA Connect**.
+3. Passe bei Bedarf den Titel an. Für eine kompakte Ansicht kannst du **Monatsvergleich anzeigen** oder **Kosten und Abschläge anzeigen** ausschalten. Wähle **Speichern → Fertig**.
+
+Die Integration liefert die Karte mit. Du brauchst weder eine zusätzliche Ressource noch YAML. Die Karte erscheint erst, wenn du sie deinem Dashboard hinzufügst. Wenn sie nach einem Update fehlt, prüfe die Version der Integration und lade die Seite vollständig neu.
+
+**Wer sieht die Daten?** Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar. Die Karte erhält keine einzelnen Buchungen und keine Arbeitspreise oder Grundpreise. Das Ausblenden von Kosten und Abschlägen ändert die Zugriffsrechte nicht. Die Karte wird ohne Leserecht, bei deaktiviertem Monatssensor oder nach dessen Abwahl gesperrt. Die anderen Sensoren kannst du unabhängig von der Karte auswählen.
+
+Die Karte zeigt einen früheren Messstand auch bei fehlgeschlagenem Portalabruf mit einem Hinweis an. Sie liest lokal aus Home Assistant und löst keine Portalabfrage aus. Nach einer Änderung in der App können bis zu zwei Minuten vergehen, bis sich Integration und Karte aktualisiert haben.
+
 ## Verbrauch und Jahresvergleich
 
 Oben steht der jüngste abgeschlossene Monat mit Messwert. Fehlt der direkte Vormonat, siehst du einen eigenen Hinweis. Der Zeitstempel des letzten erfolgreichen Abrufs kann neuer sein als der Messmonat. Die Jahressumme reicht von Januar bis zum angezeigten Monat. Als Vergleich dienen dieselben Monate des Vorjahres. Fehlt ein Monat, entfällt die betroffene Summe. Bei einer Vorjahressumme von 0 kWh ist keine prozentuale Änderung definiert.
 
-Die Jahreswahl im **Monatsvergleich** gilt für das Diagramm und die Tabelle. Die Kennzahlen oben bleiben beim neuesten Stand. Beide Jahre verwenden dieselbe kWh-Skala ab null.
+Im **Monatsvergleich** wählst du **Jahr** und **Vergleichsjahr** unabhängig voneinander. Wählst du das bereits auf der anderen Seite angezeigte Jahr, tauschen beide Plätze. Die Diagrammsummen berücksichtigen nur Monate mit Messwerten in beiden Jahren. Der angegebene Zeitraum zeigt auch Lücken. Bei 0 kWh in der Vergleichssumme entfällt die Prozentangabe. Bei nur einem Messjahr entfallen die beiden Auswahllisten.
+
+Die Jahreswahl gilt für Diagramm und Tabelle. Die Kennzahlen oben bleiben beim neuesten Stand. Beide Jahre verwenden dieselbe kWh-Skala ab null.
 
 Mit **Tab** erreichst du den gewählten Monat. Die Pfeiltasten links und rechts wechseln den Monat. **Pos1** und **Ende** springen zum Januar und Dezember. Mit **Escape** blendest du die Details aus. Beim Zeigen mit der Maus siehst du eine Vorschau. Klicke oder tippe, um den Monat auszuwählen. Auf kleinen Bildschirmen kannst du auch die beiden Pfeile neben den Werten nutzen.
 
 | Darstellung | Bedeutung |
 | --- | --- |
-| Breite und schmale Säulen | Ausgewähltes Jahr und Vorjahr |
+| Breite und schmale Säulen | Ausgewähltes Jahr und Vergleichsjahr |
 | Schraffur | Vom Portal gelieferte Prognose. Ein Messwert hat Vorrang. |
 | Ring an der Grundlinie | Tatsächlich 0 kWh. Ein gestrichelter Ring kennzeichnet eine Nullprognose. |
 | Kreuz | Abgeschlossener Monat ohne Wert |
 | Kurzer Strich | Noch offener Monat ohne Prognose |
 
-Die aufklappbare Tabelle enthält die Zahlen und Zustände auch als Text. Die Jahresprognose erscheint beim jüngsten Messjahr, wenn es noch nicht abgeschlossen ist und für alle zwölf Monate Messungen oder Prognosen vorliegen. Beim Wechsel zu einem anderen Jahr verschwindet sie.
+Die aufklappbare Tabelle enthält die Zahlen und Zustände auch als Text. Für eine Jahresprognose müssen bis zum letzten Messmonat und für alle weiteren Monate des noch offenen Messjahrs Messungen oder Prognosen vorliegen. Die App zeigt sie unter der Grafik für das jüngste Messjahr an. Auf der Karte gehört sie zu den aktuellen Kennzahlen über der Grafik.
 
-### Geschätzte Kosten
+<a id="geschätzte-kosten"></a>
 
-Unter **Einstellungen → Heiztarif** trägst du den Arbeitspreis in Cent je kWh und den monatlichen Grundpreis in Euro ein. Beide Angaben sind erforderlich. Null ist jeweils zulässig. Verwende höchstens sechs Vorkommastellen und ein Komma oder einen Punkt als Dezimalzeichen. Beim Arbeitspreis sind bis zu vier Nachkommastellen möglich, beim Grundpreis bis zu zwei. **Tarif entfernen** löscht die Preisangaben und erhält die Messwerte.
+### Grundtarif und Tarifwechsel
 
-Für den Januar mit 100 kWh und den Februar mit 50 kWh bei 12,5 ct/kWh und 4,25 € Grundpreis ergeben sich für Februar 10,50 € und für beide Monate zusammen 27,25 €. Die App berechnet jeden angezeigten Zeitraum getrennt und rundet erst die jeweilige Summe auf Cent. Auch in einem Monat mit 0 kWh fällt der Grundpreis an.
+Unter **Einstellungen → Grundtarif** trägst du den Arbeitspreis in Cent je kWh und den monatlichen Grundpreis in Euro ein. Ein bisheriger Heiztarif wird als Grundtarif übernommen. Er gilt für alle Monate vor dem ersten Tarifwechsel. Auch bei 0 kWh zählt der Grundpreis.
 
-Es gilt ein gemeinsamer, lokal gespeicherter Tarif für alle berücksichtigten Monate und alle Geräte, die diese App öffnen. Ein neuer Preis ändert auch die Schätzung für vergangene Monate. Bei einer Lücke zwischen Januar und dem jüngsten Messmonat entfällt der Gesamtbetrag. Prognosen fließen nicht in die Kosten ein. Die Schätzung bildet weder unterjährige Tarifwechsel noch die Verteilung weiterer Heizkosten ab und ersetzt keine Abrechnung. Tarif und Kosten bleiben in der App.
+1. Wähle **Tarifwechsel eintragen**. Lege unter **Gültig ab** den ersten Monat mit den neuen Preisen fest.
+2. Trage beide Preise ein und wähle **Wechsel speichern**. Der Zeitraum reicht bis zum nächsten Wechsel, auch über einen Jahreswechsel hinweg. Die Liste zeigt an, welche Preise für den letzten Messmonat gelten.
+3. Um einen Wechsel zu korrigieren, wähle ihn in der Liste aus. **Wechsel entfernen** löscht nur diesen Eintrag. **Tarif entfernen** löscht nur den Grundtarif. Beides erhält Messwerte und Zahlungen.
 
-Wenn du den Tarif auf einem anderen Gerät änderst, übernimmt ein geöffnetes Fenster die neuen Preise bei der nächsten Statusabfrage. Hast du dort bereits andere Werte eingetragen, bleibt dein Entwurf erhalten. Ein Hinweis informiert dich über die zwischenzeitliche Änderung. Die Übersicht verwendet weiterhin den zuletzt gespeicherten Tarif. Mit **Tarif speichern** übernimmst du beide Werte aus deinem Entwurf.
+Beide Preise können null sein. Verwende höchstens sechs Vorkommastellen und ein Komma oder einen Punkt als Dezimalzeichen. Beim Arbeitspreis sind bis zu vier Nachkommastellen möglich, beim Grundpreis bis zu zwei. Ohne Grundtarif kannst du mit einem Tarifwechsel beginnen. Für frühere Monate bleibt der Preis dann unbekannt.
+
+### Gezahlte Abschläge
+
+Wähle im Verbrauchsbericht **Abschläge erfassen** oder **Abschläge ändern**. Das Formular öffnet sich im Jahr des letzten Messwerts. Unter **Zahlungsjahr** kannst du ein anderes Kalenderjahr wählen. Gib die tatsächlich gezahlten Eurobeträge ein und wähle **Abschläge speichern**. Pro Monat ist ein Gesamtbetrag mit bis zu zwei Nachkommastellen möglich.
+
+- **0 €** bedeutet, dass du in diesem Monat nichts gezahlt hast.
+- **Leer** bedeutet, dass der Betrag noch nicht bekannt ist. Um eine Zahlung zu entfernen, leere das Feld, speichere und bestätige.
+- **Zeitraum** ist Januar bis einschließlich des letzten Messmonats. Spätere Zahlungen bleiben gespeichert. Die Schätzung berücksichtigt sie erst, wenn der Zeitraum sie einschließt. Die Jahreswahl im Diagramm verändert den Abrechnungszeitraum nicht.
+
+Die App berechnet jeden Monat mit dem damals gültigen Tarif. Sie summiert die ungerundeten Monatskosten und rundet erst die jeweilige Gesamtsumme auf Cent. Bei vollständig erfassten Zahlungen zeigt sie den gezahlten Betrag. Für die Differenz müssen zusätzlich alle Preise und Messungen vorliegen. Bei einer Lücke siehst du die fehlenden Monate in der App. Die Karte nennt ihre Anzahl. Prognosen gehen nicht in die Kosten ein.
+
+**Beispiel mit Tarifwechsel.** Im Januar ergeben 125 kWh bei 12,5 ct/kWh und 4,25 € Grundpreis ungerundet 19,875 €. Im Februar gelten 18,5 ct/kWh ohne Grundpreis. 50 kWh kosten 9,25 €. Zusammen ergibt das 29,13 €. Bei gezahlten 20 € im Januar und 0 € im Februar beträgt die geschätzte Nachzahlung 9,13 €. Bei 35 € und 0 € ergibt sich ein geschätztes Guthaben von 5,87 €.
+
+Das ist eine Orientierung für den ausgewiesenen Zeitraum. Umlagen, Verteilungsschlüssel und weitere Bestandteile einer tatsächlichen Heizkostenabrechnung sind nicht enthalten.
+
+**Mehrere offene Fenster.** Wird derselbe Eintrag zwischenzeitlich verändert, zeigt die App einen Konflikt an und erhält den Entwurf. Prüfe den neuen Stand, bevor du erneut speicherst. Bei mehreren Abschlägen speichert die App die geänderten Monate einzeln und stoppt beim ersten Konflikt. Die Meldung nennt den Monat und die Zahl der bereits gespeicherten Änderungen.
 
 ### Darstellung
 
@@ -125,10 +157,10 @@ Bei einem normalen App-Update bleiben Portalzugang, Zeitplan, Heiztarif und Verl
 
 Die Weboberfläche akzeptiert nur den Supervisor als direkten Netzwerkpartner. Schreibzugriffe erfordern JSON und einen CSRF-Header. Der Browser verwendet die reguläre HTTPS-Prüfung, einen flüchtigen Kontext und auf die Kölner Domain begrenzte Anfragen. Playwright startet Chromium mit seiner üblichen Container-Konfiguration ohne zusätzliche Chromium-Sandbox. Die App läuft ohne privilegierte Hostrechte. Halte die App und das Basisimage aktuell.
 
-Die SQLite-Datei unter `/data/brunata/connect.sqlite` enthält Verbrauch und das für die Anmeldung benötigte Passwort lokal im Klartext. Das Verzeichnis hat Modus 0700 und die Datenbank 0600. Beschränke den Zugriff auf Ingress, System und Sicherungen auf vertrauenswürdige Personen. Der separate Leseschlüssel der Geräteintegration liegt in der App und in Home Assistant. Er erlaubt ausschließlich den Abruf der vorgesehenen Sensorwerte einschließlich ihres Zeitraums. Portalzugang und Preise sind dort nicht enthalten.
+Die SQLite-Datei unter `/data/brunata/connect.sqlite` enthält Verbrauch, Tarife, Abschläge und das für die Anmeldung benötigte Passwort lokal im Klartext. Das Verzeichnis hat Modus 0700 und die Datenbank 0600. Beschränke den Zugriff auf Ingress, System und Sicherungen auf vertrauenswürdige Personen. Der separate Leseschlüssel der Geräteintegration liegt in der App und in Home Assistant. Er erlaubt lesenden Zugriff auf die Sensorwerte und die in der [Lovelace-Karte](#lovelace-karte) beschriebenen Daten. Portalzugang und Tarifangaben sind dort nicht enthalten.
 
 Nimm die App in Home-Assistant-Sicherungen auf. Die Sicherung enthält die Zugangsdaten. Verwende verschlüsselte Backups, verwahre den Wiederherstellungsschlüssel getrennt und prüfe eine Wiederherstellung zunächst isoliert. Nach dem Wiederherstellen können automatische Abfragen wieder anlaufen.
 
-**Zugangsdaten löschen** entfernt den gespeicherten Portalzugang. Messwerte, Tarif, Gerätekopplung und vorhandene Sicherungen bleiben erhalten. Zum Kontowechsel wähle danach zusätzlich **Lokale Daten zurücksetzen**. Das entfernt Verlauf, Tarif, Gerätekopplung, Fehlerprotokoll und Einstellungen. Der alte Leseschlüssel verliert seine Gültigkeit. Einträge in Home Assistant und externe Sicherungen gehören nicht zum lokalen Reset.
+**Zugangsdaten löschen** entfernt den gespeicherten Portalzugang. Messwerte, Tarife, Abschläge, Gerätekopplung und vorhandene Sicherungen bleiben erhalten. Zum Kontowechsel wähle danach zusätzlich **Lokale Daten zurücksetzen**. Das entfernt Verlauf, Tarife, Abschläge, Gerätekopplung, Fehlerprotokoll und Einstellungen. Der alte Leseschlüssel verliert seine Gültigkeit. Einträge in Home Assistant und externe Sicherungen gehören nicht zum lokalen Reset.
 
 Für eine Rücknahme stelle die zusammengehörenden gesicherten Versionen der App und der Integration wieder her. Prüfe danach Messmonat, Sensorauswahl und den nächsten Termin.

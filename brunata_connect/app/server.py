@@ -12,7 +12,7 @@ from . import portal
 from .diagnostics import log, run_id
 from .discovery import Discovery
 from .model import DEFAULT, Store, previous, schedule, settings
-from .tariff import costs, parse_tariff
+from .tariff import BillingConflict, billing_status, update_billing
 
 STATIC = Path(__file__).parent / "static"
 
@@ -52,12 +52,54 @@ class Connect:
             "year_to_date", "year", "last_month", "last_month_period", "through",
             "forecast_year", "prior_year_same_period", "change_percent", "sync_at",
         )
-        response = web.json_response({k: payload.get(k) for k in keys})
+        data = {k: payload.get(k) for k in keys}
+        if r.query.get("view") == "dashboard":
+            data["dashboard"] = self.dashboard(payload)
+        response = web.json_response(data)
         # A Supervisor announcement alone does not mean the user chose sensors.
         self.last_device_read = time.monotonic()
         if self.db.get("setup_pending") and self.db.get("sync_date"):
             self.db.put(setup_pending=False)
         return response
+
+    def dashboard(self, payload):
+        """Read-only card projection. Never send the full Ingress status."""
+        readings = payload.get("monthly_kwh", {})
+        estimates = {} if self.db.needs_repair else self.db.months(True)
+        financials = billing_status(self.db, payload)
+        totals = financials["billing"]
+        summary = None
+        if totals and any(financials[k] for k in ("tariff", "tariff_changes", "payments")):
+            # Expose only period totals and counts. Keep individual payments in Ingress.
+            summary = {
+                "start": totals["start"],
+                "end": totals["end"],
+                "paid_eur": totals["paid_eur"],
+                "balance_eur": totals["balance_eur"],
+                "reading_gaps": len(totals["missing_readings"]),
+                "price_gaps": len(totals["missing_tariffs"]),
+                "payment_gaps": len(totals["missing_payments"]),
+            }
+        state = "ok"
+        if self.busy:
+            state = "busy"
+        elif self.db.get("blocked"):
+            state = "login"
+        elif self.db.needs_repair:
+            state = "repair"
+        elif self.db.get("sync_error"):
+            state = "error"
+        elif not self.db.get("login"):
+            state = "setup"
+        return {
+            "target": previous(self.today()),
+            "monthly_kwh": readings,
+            "forecast_kwh": {m: float(v) for m, v in estimates.items() if m not in readings},
+            "cost_month_eur": financials["cost_month_eur"],
+            "cost_ytd_eur": financials["cost_ytd_eur"],
+            "billing": summary,
+            "sync_state": state,
+        }
 
     def log(self, msg):
         entries = self.db.errors()
@@ -96,15 +138,12 @@ class Connect:
         if sync_error and due and not self.busy and db.get("retry"):
             sync_error += " Wiederholung geplant."
         estimates = {} if repair else db.months(True)
-        tariff = db.get("tariff")
-        month, ytd = costs(
-            tariff, db.months(False) if tariff and data else {},
-            data["last_month_period"] if data else None,
-        )
+        billing = billing_status(db, data)
         login = db.get("login")
         errors = db.errors()
         can_reset = not login and bool(
-            repair or errors or tariff or db.get("device_token")
+            repair or errors or billing["tariff"] or billing["tariff_changes"]
+            or billing["payments"] or db.get("device_token")
             or db.get("settings") or db.get("identity") or sync_error
             or db.conn.execute("SELECT 1 FROM readings LIMIT 1").fetchone()
         )
@@ -134,9 +173,7 @@ class Connect:
             "forecast_kwh": {m: float(v) for m, v in estimates.items() if m not in visible},
             "needs_repair": repair,
             "sync_error": sync_error,
-            "tariff": tariff,
-            "cost_month_eur": month,
-            "cost_ytd_eur": ytd,
+            **billing,
         }
 
     def start(self, mode, login, key=None, count=0):
@@ -336,11 +373,13 @@ class Connect:
                 if not email or not isinstance(pw, str) or not pw:
                     raise ValueError
                 identity = hashlib.sha256(email.casefold().encode()).hexdigest()
-                if self.db.get("identity", identity) != identity and self.db.months(
-                    False
+                if self.db.get("identity", identity) != identity and (
+                    self.db.months(False) or self.db.get("tariff")
+                    or self.db.get("tariff_changes") or self.db.get("payments")
                 ):
                     raise web.HTTPConflict(
-                        text="Anderes Konto erkannt. Erst lokale Messdaten zurücksetzen."
+                        text="Anderes Konto erkannt. Vor dem Wechsel die lokalen Daten "
+                        "zurücksetzen, damit Messwerte, Tarife und Abschläge getrennt bleiben."
                     )
                 login = {"email": email, "password": pw}
                 if action in ("setup", "save"):
@@ -363,17 +402,15 @@ class Connect:
                 self.message = "Zugangsdaten gelöscht. Verlauf bleibt erhalten."
             elif action == "reset" and not login:
                 await self.reset()
-            elif action == "tariff":
+            elif action in ("tariff", "tariff_change", "payment"):
                 try:
-                    tariff = parse_tariff(body["tariff"])
-                except (KeyError, ValueError):
-                    raise web.HTTPBadRequest(
-                        text="Beide Preise ab 0 mit höchstens 6 Vorkommastellen eingeben. "
-                        "Für den Arbeitspreis sind bis zu 4 Nachkommastellen erlaubt, "
-                        "für den Grundpreis bis zu 2."
+                    self.message = update_billing(self.db, body)
+                except BillingConflict:
+                    raise web.HTTPConflict(
+                        text="Eintrag wurde inzwischen geändert. Bitte aktuellen Stand prüfen."
                     ) from None
-                self.db.put(tariff=tariff)
-                self.message = "Tarif entfernt." if tariff is None else "Tarif gespeichert."
+                except ValueError as exc:
+                    raise web.HTTPBadRequest(text=str(exc)) from None
             elif action == "schedule":
                 self.db.put(
                     settings=settings(body["settings"]),

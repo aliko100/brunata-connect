@@ -1,5 +1,21 @@
 # Änderungen
 
+## 0.5.0 – Heizkosten und Abschläge
+
+- Unter [Grundtarif und Tarifwechsel](DOCS.md#grundtarif-und-tarifwechsel) Arbeits- und Grundpreis hinterlegen oder ab einem gewählten Monat ändern. Der bisherige Tarif bleibt als Grundtarif erhalten.
+- [Gezahlte Abschläge](DOCS.md#gezahlte-abschläge) monatsweise eintragen. 0 € bedeutet keine Zahlung. Ein leeres Feld bleibt unbekannt. Die App berücksichtigt ausschließlich Monate bis zum letzten Messwert.
+- App und Lovelace-Karte zeigen die gezahlte Summe und die geschätzte Nachzahlung oder das Guthaben für denselben Zeitraum. Fehlende Angaben verhindern eine unvollständige Schätzung.
+- **Zugriff** – Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar. Einzelzahlungen und Preisangaben werden nicht an die Karte übermittelt.
+- Die App prüft bei mehreren offenen Fenstern, ob der betreffende Eintrag inzwischen geändert wurde. Ein Konflikt stoppt den Speichervorgang und erhält offene Eingaben. Bereits gespeicherte Monate bleiben bestehen.
+- Bei bestehendem Konto verhindert die App eine Vermischung von Tarifen und Abschlägen mit einem anderen Konto. Vor dem Wechsel sichern und die lokalen Daten zurücksetzen. Beim normalen Update App und Integration aktualisieren und Home Assistant neu starten.
+
+## 0.4.0 – Lovelace-Karte und Jahresvergleich
+
+- Die [BRUNATA-Connect-Karte](DOCS.md#lovelace-karte) lässt sich über **Karte hinzufügen → Nach Karte** direkt im eigenen Dashboard einrichten. Titel, Monatsvergleich und Kosten sind im visuellen Editor einstellbar. Vorhandene Dashboards bleiben unverändert.
+- Jahr und Vergleichsjahr lassen sich für Diagramm und Tabelle frei wählen. Die Summen verwenden ausschließlich Monate mit Messungen in beiden Jahren. Der jüngste Stand bleibt darüber sichtbar.
+- Die Integration liefert die Karte mit der App ab 0.4.0. Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen und geschätzte Kosten abrufbar. Abwahl oder deaktivierter Monatssensor sperren den Kartenzugriff. Angaben zur Anmeldung und gespeicherte Preise bleiben in der App.
+- Nach einer Sicherung App und Integration aktualisieren, Home Assistant neu starten und das Dashboard neu laden. Die Geräte und die Auswahl der Sensoren bleiben erhalten.
+
 ## 0.3.1 – Geführte Installation über den Marketplace
 
 - [BRUNATA Connect im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&repository=brunata-connect&category=integration) und die Integration installieren. Nach Bestätigung fügt der Supervisor bei Bedarf die App-Quelle hinzu, installiert die App und startet sie. Eine vorhandene geeignete App wird weiterverwendet.

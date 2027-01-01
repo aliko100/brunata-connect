@@ -1,5 +1,17 @@
 # Prüfprotokoll
 
+## App und Integration 0.5.0 · 1. Januar 2027
+
+**224 Tests und der lokale Chromium-Starttest bestanden.** Darunter ein unabhängiger Cent-Abgleich mit 4.200 deterministischen Fällen. Der Bericht in Ingress und die Karte lieferten für dieselben Zeiträume übereinstimmende Beträge. Die [Abrechnung](docs/qa/2027-01-01-abschlaege.md) und die [integrierte Ansicht](docs/qa/2027-01-01-integration-050.md) wurden erneut technisch und visuell geprüft.
+
+270 App- und 104 Kartenansichten in Chromium und WebKit wurden mit Layoutmessungen und axe-core geprüft. Dazu kamen 21 Aufnahmen im echten Home-Assistant-Frontend. Sowohl 0.3.1 → 0.5.0 als auch 0.3.1 → 0.4.0 → 0.5.0 liefen in getrennten Prozessen mit derselben temporären Datenbank und demselben HA-Verzeichnis. Keine Tests an produktiven Installationen.
+
+## App und Integration 0.4.0 · 1. Januar 2027
+
+**193 lokale Tests und der Starttest bestanden.** Der [Jahresvergleich](docs/qa/2027-01-01-jahresvergleich.md) und die [Lovelace-Karte](docs/qa/2027-01-01-lovelace.md) sind unabhängig visuell abgenommen. 224 Ingress- und 90 Kartenansichten in Chromium und WebKit wurden mit Layoutmessungen und axe-core geprüft. Zusätzlich wurde die Karte im echten Frontend von Home Assistant gerendert, im Editor hinzugefügt und nach dem Neuladen geprüft. Portal, Supervisor, Messwerte und Konten waren lokal simuliert.
+
+Der Wechsel von 0.3.1 aus dem veröffentlichten Commit `16193b3` auf 0.4.0 in zwei getrennten Core-Prozessen erhielt Gerät, Auswahl, umbenannte Entität, Messungen, Prognose, Tarif und Schlüssel. Der Test betraf den lokalen Datenbestand. Ein Test über den Marketplace auf Zielhardware bleibt offen.
+
 ## App und Integration 0.3.1 · 31. Dezember 2026
 
 **173 lokale Tests und der Starttest bestanden.** Für die App wurde eine frische Python-3.12-Umgebung verwendet. Die zusätzlichen Integrationstests liefen mit Home Assistant Core 2026.12.3 in eigenen temporären Verzeichnissen. Konten und Messwerte sind synthetisch. Portal und Supervisor wurden simuliert. Die Prüfung auf der Zielhardware bleibt offen.
@@ -16,7 +28,7 @@
 | Browser | 116 Aufnahmen in Chromium und 100 in WebKit mit axe-core. Weitere 67 Aufnahmen im Home-Assistant-Frontend und in der eingebetteten App. [Visuelle Abnahme und Grenzen](docs/qa/2026-12-31-marketplace.md) |
 | Betrieb | Reale lokale HTTP-Server, relativer Ingress-Sitzungspfad, isolierte Einbettung, gesperrter Browserspeicher, Sichtbarkeit des erneuten Versuchs, Zeitzonen und begrenzte Wiederholungen |
 
-### Lokal wiederholen
+## Lokal wiederholen
 
 Im Verzeichnis `brunata_connect/` mit Python 3.12 ausführen. Für die dokumentierten Läufe wurden Python 3.12.16 und Playwright 1.66.1 verwendet. `CHROMIUM` kann auf ein vorhandenes Chrome- oder Chromium-Binary zeigen. Für den lokalen Smoke-Test muss der Pfad gesetzt sein.
 
@@ -28,7 +40,9 @@ python -m playwright install chromium webkit
 python -m unittest discover -s tests -v
 node --check app/static/app.js
 node --check app/static/chart.js
-ruff check --select E9,F,I,B app tests ../custom_components
+python ../dashboard/build.py --check
+node --check ../custom_components/brunata_connect/www/brunata-connect-card.js
+ruff check --select E9,F,I,B app tests ../custom_components ../dashboard
 git diff --check
 ```
 
@@ -50,9 +64,16 @@ python3.14 -m venv .venv/ha
 .venv/ha/bin/python -m pip install homeassistant==2026.12.3 aiohasupervisor==0.11.0 playwright==1.66.1
 PYTHONPATH=. .venv/ha/bin/python tests/ha_core.py
 PYTHONPATH=. .venv/ha/bin/python tests/ha_core.py --discovery
+.venv/ha/bin/python -m pip install home-assistant-frontend==20261125.7 SQLAlchemy==2.1.9 fnv-hash-fast==2.0.3 psutil-home-assistant==0.0.1 aiogithubapi==26.0.0
+PYTHONPATH=. .venv/ha/bin/python tests/ha_lovelace.py --output "$(mktemp -d)"
+previous="$(mktemp -d)"
+git -C .. archive 16193b3 brunata_connect custom_components | tar -xf - -C "$previous"
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py "$previous"
 ```
 
 Der erste Lauf beginnt vor der Bestätigung und prüft die einmalige Bereitstellung sowie die Wiederaufnahme bei geschlossenem Tab. Mit `--discovery` beginnt die Einrichtung bei einer vorhandenen App. Beide Wege prüfen das einzige Auswahlfeld, die Voreinstellungen, zwei, sieben und wieder zwei Sensoren, eine echte Null, ein unvollständiges Vorjahr, Geräteeintrag, erneute Erkennung und Neuladen.
+
+Der zusätzliche Frontend-Test startet eine temporäre Core-Instanz auf Loopback. Er benutzt ausschließlich lokale Testkonten. Mit dem Lesekonto und einem Konto ohne Rechte werden echte WebSocket-Antworten geprüft. Der Upgrade-Test startet für jeden Quellbaum einen separaten Prozess mit demselben temporären Datenverzeichnis. Vor dem aktuellen Quellbaum können mehrere ältere Projektverzeichnisse angegeben werden.
 
 ### Visuelle Prüfung mit eigenen Testverzeichnissen
 
@@ -62,6 +83,8 @@ npm install --prefix "$qa_dir" --ignore-scripts --no-audit --no-fund axe-core@4.
 axe="$qa_dir/node_modules/axe-core/axe.min.js"
 python tests/visual_qa.py --output "$qa_dir/chrome" --axe "$axe"
 python tests/visual_qa.py --output "$qa_dir/webkit" --engine webkit --axe "$axe"
+python tests/card_qa.py --output "$qa_dir/card-chrome" --axe "$axe"
+python tests/card_qa.py --output "$qa_dir/card-webkit" --engine webkit --axe "$axe"
 ```
 
 Ohne `--axe` laufen die Layout- und Interaktionsprüfungen separat. Der Test startet die echten App-Routen auf Loopback ohne Hintergrundjob und mit einer SQLite-Datenbank im Arbeitsspeicher. Er beendet sich bei festgestellten Fehlern mit einem Fehlercode. Zu den automatischen Prüfungen gehören horizontale Überbreite, überlappende Textbereiche, geteilte Zahlen, zu kleine Ziele, abgeschnittene Auswahltexte und die Stabilität nach einer Statusabfrage. Unter macOS wird für die Tastaturnavigation in WebKit auch die Wahltaste verwendet.

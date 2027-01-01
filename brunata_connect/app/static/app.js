@@ -80,7 +80,10 @@ function navigate(settings, focus) {
 el('settingsNav').onclick = () => navigate(true)
 el('overviewNav').onclick = () => navigate(false)
 el('fixLogin').onclick = el('setup').onclick = () => navigate(true, 'email')
-el('setPrice').onclick = () => navigate(true, 'price_ct')
+el('setPrice').onclick = () => {
+  const hasChanges = Object.keys(state.tariff_changes).length > 0
+  navigate(true, hasChanges ? 'changeHeading' : 'price_ct')
+}
 el('openErrors').onclick = () => {
   el('errorLog').open = true
   navigate(true, 'errorHeading')
@@ -103,7 +106,7 @@ function renderReport(s) {
   if (!d) return
   show('period', month(d.last_month_period))
   show('month', energy(d.last_month))
-  show('monthCost', s.tariff ? 'ca. ' + money(s.cost_month_eur) : 'Letzter Messwert')
+  show('monthCost', s.cost_month_eur != null ? 'ca. ' + money(s.cost_month_eur) : 'Letzter Messwert')
   show('missing', d.last_month_period < s.target ? 'Für ' + month(s.target) + ' fehlt noch der Messwert.' : '')
   const end = month(d.last_month_period).split(' ')[0]
   const shortEnd = new Date(d.last_month_period + '-01T12:00:00').toLocaleDateString('de-DE', {month:'short'})
@@ -119,7 +122,8 @@ function renderReport(s) {
   show('prior', d.prior_year_same_period == null ? 'Vergleich unvollständig' :
     'Vorjahr ' + energy(d.prior_year_same_period))
   show('cost', money(s.cost_ytd_eur))
-  show('setPrice', s.tariff ? 'Tarif ändern' : 'Tarif einrichten')
+  show('setPrice', s.tariff || Object.keys(s.tariff_changes).length ? 'Tarif ändern' : 'Tarif einrichten')
+  renderBilling(s.billing)
   const wide = ['month', 'total', 'cost', 'change'].some(id => el(id).textContent.length > 12)
   document.querySelector('.summary').classList.toggle('wide', wide)
   show('forecast', end === 'Dezember' ? '' : d.forecast_year == null ?
@@ -164,6 +168,7 @@ function renderDevice(s) {
     'Du kannst die Verbindung nach dem Abruf starten.' : messages[status])
   el('deviceState').classList.toggle('error', status === 'error')
   show('discover', status === 'error' ? 'Erneut verbinden' : 'Verbindung starten')
+  el('cardHint').hidden = status !== 'connected' || setup
   el('openDevice').hidden = !s.last
   show('openDevice', status === 'connected' ? 'Sensoren verwalten' : 'Sensoren einrichten')
   show('importResult', setup && s.data ?
@@ -217,6 +222,8 @@ function updateButtons() {
     button.disabled = !state || state.busy || writing
   }
   for (const id of ['email', 'password']) el(id).readOnly = state?.setup !== 'done' && writing
+  for (const id of ['changeYear','changeMonth','paymentYear']) el(id).disabled = writing
+  for (const button of el('changeList').querySelectorAll('button')) button.disabled = writing
   el('manual').hidden = !state?.email || !state?.data || state.needs_repair
   el('history').hidden = !state?.email
 }
@@ -237,28 +244,253 @@ function matchesTariff(tariff) {
 
 // The shared tariff can still differ after correcting an invalid field.
 let tariffNotice = ''
+// Keep the full original pair of prices, including the field the user didn't edit.
+let tariffExpected, changeExpected
 function showTariffNotice(text) {
   tariffNotice = text
   feedback('tariff', text)
 }
 
 el('tariff').addEventListener('input', () => {
-  if (matchesTariff(state.tariff)) showTariffNotice('')
+  if (matchesTariff(state.tariff)) {
+    tariffExpected = state.tariff
+    showTariffNotice('')
+  }
 })
 
 function updateTariff(previous, current, local) {
   if (!local) {
     if (prices.every(id => previous?.[id] === current?.[id])) return
     if (!matchesTariff(previous)) {
-      const change = current ? 'Der gespeicherte Tarif wurde geändert.' : 'Der gespeicherte Tarif wurde entfernt.'
-      showTariffNotice(matchesTariff(current) ? '' : change + ' Dein Entwurf bleibt erhalten.')
+      const change = current ? 'Tarif geändert. Gespeichert sind ' + tariffDescription(current) + '.' :
+        'Der gespeicherte Tarif wurde entfernt.'
+      const matches = matchesTariff(current)
+      if (matches) tariffExpected = current
+      showTariffNotice(matches ? '' : change + ' Dein Entwurf bleibt erhalten.')
       return
     }
   }
+  tariffExpected = current
   clearValidation(el('tariff'))
   showTariffNotice('')
   for (const id of prices) el(id).value = current?.[id].replace('.', ',') ?? ''
 }
+
+const monthNames = 'Januar Februar März April Mai Juni Juli August September Oktober November Dezember'.split(' ')
+const monthNumber = i => String(i + 1).padStart(2, '0')
+const decimal = value => value?.replace('.', ',') ?? ''
+
+function missingPeriods(months) {
+  const ranges = []
+  for (let i = 0; i < months.length; i++) {
+    const first = Number(months[i].slice(-2))
+    while (i + 1 < months.length && Number(months[i + 1].slice(-2)) === Number(months[i].slice(-2)) + 1) i++
+    const last = Number(months[i].slice(-2))
+    ranges.push(monthNames[first - 1] + (first === last ? '' : '–' + monthNames[last - 1]))
+  }
+  return ranges.join(', ')
+}
+
+function renderBilling(billing) {
+  el('billingSummary').hidden = !billing
+  if (!billing) return
+  const {start, end, paid_eur, balance_eur, missing_readings, missing_tariffs, missing_payments} = billing
+  show('billingPeriod', 'Abschläge · ' + (start === end ? '' : 'Januar–') + month(end))
+  show('paidAmount', paid_eur == null ? '' : 'Gezahlt ' + money(paid_eur))
+  const due = Number(balance_eur)
+  show('balance', balance_eur == null ? '' : due === 0 ? 'Ausgeglichen' :
+    (due > 0 ? 'Nachzahlung' : 'Guthaben') + ' ca. ' + money(Math.abs(due)))
+  const gaps = []
+  if (missing_readings.length) gaps.push('Messwerte fehlen für ' + missingPeriods(missing_readings))
+  if (missing_tariffs.length) gaps.push('Tarif fehlt für ' + missingPeriods(missing_tariffs))
+  if (missing_payments.length) gaps.push('Abschläge fehlen für ' + missingPeriods(missing_payments))
+  show('billingGaps', gaps.join(' · '))
+  show('openPayments', missing_payments.length ? 'Abschläge erfassen' : 'Abschläge ändern')
+}
+
+for (const select of [el('changeYear'), el('paymentYear')]) {
+  for (let year = 2099; year >= 2000; year--) select.add(new Option(year, year))
+}
+const paymentInputs = monthNames.map((name, i) => {
+  el('changeMonth').add(new Option(name, monthNumber(i)))
+  const label = document.createElement('label')
+  const field = document.createElement('input')
+  field.id = 'payment' + monthNumber(i)
+  field.inputMode = 'decimal'
+  field.autocomplete = 'off'
+  const note = document.createElement('small')
+  note.id = field.id + 'Saved'
+  label.append(name + ' (€)', field, note)
+  el('paymentFields').append(label)
+  return field
+})
+
+let changeDate, paymentYear
+function setChangeDate(date) {
+  changeDate = date
+  el('changeYear').value = date.slice(0, 4)
+  el('changeMonth').value = date.slice(-2)
+}
+function changeValues() {
+  return {price_ct:el('changePrice').value.trim(), base_eur:el('changeBase').value.trim()}
+}
+function changeEdited(saved) {
+  const draft = changeValues()
+  return prices.some(key => saved ? !pricePatterns[key].test(draft[key]) ||
+    Number(draft[key].replace(',', '.')) !== Number(saved[key]) : draft[key] !== '')
+}
+el('tariffChange').addEventListener('input', event => {
+  if (event.target.tagName !== 'INPUT') return
+  const saved = state.tariff_changes[changeDate]
+  if (!changeEdited(saved)) {
+    changeExpected = saved ?? null
+    feedback('tariffChange','')
+  }
+})
+function selectChange(date) {
+  if (date !== changeDate && changeEdited(state.tariff_changes[changeDate]) &&
+      !confirm('Ungespeicherte Preise verwerfen und den Monat wechseln?')) {
+    setChangeDate(changeDate)
+    return
+  }
+  if (date !== changeDate) {
+    setChangeDate(date)
+    removalErrors.delete('tariffChange')
+    updateChange(null, true)
+  }
+}
+function tariffDescription(tariff) {
+  return decimal(tariff.price_ct) + ' ct/kWh · ' + money(tariff.base_eur) + ' pro Monat'
+}
+function updateChange(previous, load, preserve = false) {
+  const changes = state.tariff_changes
+  const current = changes[changeDate]
+  const before = previous?.[changeDate]
+  const list = el('changeList')
+  const period = state.billing?.end ?? ''
+  if (load || list.dataset.period !== period || JSON.stringify(previous) !== JSON.stringify(changes)) {
+    list.dataset.period = period
+    const dates = Object.keys(changes).sort().reverse()
+    const active = dates.find(date => date <= period)
+    const first = dates.at(-1)
+    if (first) {
+      const [year, number] = first.split('-').map(Number)
+      const end = new Date(year, number - 2, 1).toLocaleDateString('de-DE', {month:'long',year:'numeric'})
+      show('baseValidity', 'Gültig bis einschließlich ' + end + '.')
+    } else {
+      show('baseValidity', 'Diese Preise gelten bis zum ersten Tarifwechsel.')
+    }
+    list.replaceChildren(...dates.map(date => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'link'
+      if (date === changeDate) button.setAttribute('aria-current','true')
+      const detail = document.createElement('span')
+      detail.textContent = tariffDescription(changes[date])
+      button.append('Ab ' + month(date), detail)
+      if (date === active) {
+        const note = document.createElement('strong')
+        note.textContent = 'Gilt für ' + month(period)
+        button.append(note)
+      }
+      button.onclick = () => {
+        selectChange(date)
+        el('changePrice').focus()
+      }
+      return button
+    }))
+  }
+  el('removeChange').hidden = !current
+  if (load || !changeEdited(current)) changeExpected = current ?? null
+  if (preserve) return
+  if (!load && JSON.stringify(before) === JSON.stringify(current)) return
+  if (!load && changeEdited(before)) {
+    feedback('tariffChange', changeEdited(current) ? 'Tarifwechsel geändert. Dein Entwurf bleibt erhalten. ' +
+      (current ? 'Gespeichert sind ' + tariffDescription(current) + '.' : 'Der Wechsel wurde entfernt.') : '')
+    return
+  }
+  changeExpected = current ?? null
+  clearValidation(el('tariffChange'))
+  feedback('tariffChange','')
+  el('changePrice').value = decimal(current?.price_ct)
+  el('changeBase').value = decimal(current?.base_eur)
+}
+el('changeYear').onchange = el('changeMonth').onchange = () => {
+  selectChange(el('changeYear').value + '-' + el('changeMonth').value)
+}
+
+const paymentAmount = field => field.value.trim().replace(',', '.') || null
+// A poll may update the report while the user is still editing an older value.
+const paymentBases = new Map()
+const pendingPayments = new Set()
+function paymentChanges() {
+  const changes = []
+  paymentInputs.forEach((field, i) => {
+    const key = paymentYear + '-' + monthNumber(i)
+    const amount = paymentAmount(field)
+    if ((state.payments[key] ?? null) !== amount) {
+      changes.push({month:key, amount_eur:amount, expected:paymentBases.get(key)})
+    }
+  })
+  return changes
+}
+
+function updatePayments(previous, load, submitted) {
+  if (load) {
+    paymentBases.clear()
+    clearValidation(el('payments'))
+    feedback('payments','')
+  }
+  paymentInputs.forEach((field, i) => {
+    const key = paymentYear + '-' + monthNumber(i)
+    const stored = state.payments[key] ?? null
+    const before = previous?.[key] ?? null
+    // Rebase only the submitted month after its own save or 409 refresh.
+    if (submitted === key) paymentBases.set(key, stored)
+    if (!load && before === stored) return
+    const amount = paymentAmount(field)
+    const note = field.id + 'Saved'
+    const untouched = submitted !== key && !pendingPayments.has(key) && amount === before
+    if (load || amount === stored || untouched) {
+      paymentBases.set(key, stored)
+      field.value = decimal(stored)
+      show(note,'')
+    } else {
+      show(note, stored == null ? 'Eintrag entfernt' : 'Gespeichert ' + money(stored))
+    }
+  })
+}
+
+function selectPaymentYear(year) {
+  if (year === paymentYear) return
+  if (paymentChanges().length && !confirm('Ungespeicherte Abschläge verwerfen und das Jahr wechseln?')) {
+    el('paymentYear').value = paymentYear
+    return
+  }
+  paymentYear = year
+  el('paymentYear').value = year
+  updatePayments(null, true)
+}
+el('paymentYear').onchange = () => selectPaymentYear(el('paymentYear').value)
+
+function updateBillingForms(prev, init, action, edited, submitted) {
+  if (init) {
+    const period = state.billing?.end ?? state.target
+    setChangeDate(period)
+    paymentYear = period.slice(0, 4)
+    el('paymentYear').value = paymentYear
+  }
+  const changed = action === 'tariff_change'
+  updateChange(prev?.tariff_changes, init || changed, changed && edited)
+  updatePayments(prev?.payments, init, submitted)
+}
+
+el('openChange').onclick = () => el('changeHeading').focus()
+el('openPayments').onclick = () => {
+  selectPaymentYear(state.billing.end.slice(0, 4))
+  navigate(true, 'paymentHeading')
+}
+el('toReport').onclick = () => navigate(false, 'reportTitle')
 
 function displayDate(zone) {
   const format = timeZone => new Intl.DateTimeFormat('de-DE', {
@@ -276,7 +508,7 @@ function displayDate(zone) {
   return (time, label = false) => formatter.format(new Date(time)) + (label ? ' · ' + zone : '')
 }
 
-function render(s, action, edited) {
+function render(s, action, edited, submitted) {
   const prev = state
   const init = !prev || action === 'reset'
   state = s
@@ -294,11 +526,13 @@ function render(s, action, edited) {
     for (const [k,v] of Object.entries(s.settings)) el(k)[k === 'enabled' ? 'checked' : 'value'] = v
   }
   if (action === 'tariff' && edited) {
+    tariffExpected = s.tariff
     tariffNotice = ''
   } else {
     updateTariff(prev?.tariff, s.tariff, init || action === 'tariff')
   }
   el('removePrice').hidden = !s.tariff
+  updateBillingForms(prev, init, action, edited, submitted)
   el('reset').hidden = !s.can_reset
   const failed = s.sync_error || s.blocked
   const label = failed ? 'Letzter erfolgreicher Abruf ' : 'Letzter Abruf '
@@ -344,7 +578,15 @@ function render(s, action, edited) {
            JSON.stringify([s.data,s.forecast_kwh,s.target])) chart()
 }
 
+// The automatic refresh after a rejected deletion must not erase its explanation.
+const removalErrors = new Set()
+for (const form of ['tariff', 'tariffChange']) {
+  el(form).addEventListener('input', () => {
+    if (removalErrors.delete(form)) feedback(form, '')
+  })
+}
 function feedback(form, text, error = false) {
+  if (!error && removalErrors.has(form)) return
   const target = el(form).querySelector('[role=status]')
   target.textContent = text
   target.classList.toggle('error', error)
@@ -364,6 +606,8 @@ function watchDraft(form) {
 
 async function request(action, fields = {}, form) {
   if (writing || (action && (!state || state.busy))) return
+  if (action) removalErrors.delete(form)
+  if (action === 'reset') removalErrors.clear()
   clearTimeout(poll)
   // A user action supersedes a background read. Never replay a POST.
   pendingRead?.abort()
@@ -371,7 +615,8 @@ async function request(action, fields = {}, form) {
   pendingRead = action ? null : controller
   writing = !!action
   updateButtons()
-  const changed = ['save', 'schedule', 'tariff', 'delete'].includes(action)
+  let conflict = false
+  const changed = ['save', 'schedule', 'tariff', 'tariff_change', 'delete'].includes(action)
     ? watchDraft(form) : () => false
   const timeout = setTimeout(() => controller.abort('timeout'), 20000)
   try {
@@ -383,7 +628,12 @@ async function request(action, fields = {}, form) {
     if (!response.ok) {
       if ([400,409].includes(response.status)) {
         const problem = await response.text()
-        if (form) feedback(form, problem, true)
+        conflict = response.status === 409 && ['tariff','tariff_change','payment'].includes(action)
+        if (conflict && fields.tariff === null) {
+          removalErrors.add(form)
+          const item = action === 'tariff' ? 'Grundtarif' : 'Tarifwechsel ab ' + month(fields.month)
+          feedback(form, item + ' wurde nicht entfernt. ' + problem, true)
+        } else if (form) feedback(form, problem, true)
         else {
           show('message', problem)
           el('notice').classList.add('error')
@@ -400,13 +650,20 @@ async function request(action, fields = {}, form) {
     if (['save', 'delete'].includes(action) && edited && !changed('password')) {
       el('password').value = ''
     }
-    render(s, action, edited)
-    if (form && ['save','delete','schedule','tariff'].includes(action)) {
+    // A conflict refresh acknowledges only the rejected editor, never another draft.
+    const reviewed = action ?? fields.review
+    if (!action && reviewed === 'tariff') tariffExpected = s.tariff
+    if (!action && reviewed === 'tariff_change' && fields.month === changeDate) {
+      changeExpected = s.tariff_changes[changeDate] ?? null
+    }
+    render(s, action, edited, reviewed === 'payment' ? fields.month : undefined)
+    if (form && ['save','delete','schedule','tariff','tariff_change'].includes(action)) {
       const confirmations = {save:'Zugangsdaten gespeichert.'}
       const confirmation = confirmations[action] ?? s.message
       const draft = edited ? ' Neuere Änderungen sind noch nicht gespeichert.' : ''
       feedback(form, confirmation + draft)
     }
+    return true
   } catch {
     if (controller.signal.aborted && controller.signal.reason !== 'timeout') return
     const text = 'Verbindung unterbrochen. Prüfe die Verbindung und lade den Stand erneut.'
@@ -428,7 +685,8 @@ async function request(action, fields = {}, form) {
       }
       const waiting = state?.busy || state?.device_state === 'connecting' ||
         (state?.setup === 'sensors' && state.device_state === 'ready')
-      poll = setTimeout(() => request(), waiting ? 1200 : 30000)
+      if (conflict) request(undefined, {review:action, month:fields.month})
+      else poll = setTimeout(() => request(), waiting ? 1200 : 30000)
     }
   }
 }
@@ -486,18 +744,68 @@ const validDays = validateFields('schedule', 'dayError', [{
   invalid:() => +el('check').value <= +el('regular').value,
   text:'Der Kontrolltag muss nach dem Abruftag liegen.'
 }])
-const validPrices = validateFields('tariff', 'priceError', [
-  {
-    id:'price_ct',
-    invalid:() => !pricePatterns.price_ct.test(el('price_ct').value.trim()),
-    text:'Gib für den Arbeitspreis eine Zahl ab 0 mit höchstens 6 Vor- und 4 Nachkommastellen ein.'
-  },
-  {
-    id:'base_eur',
-    invalid:() => !pricePatterns.base_eur.test(el('base_eur').value.trim()),
-    text:'Gib für den Grundpreis eine Zahl ab 0 mit höchstens 6 Vor- und 2 Nachkommastellen ein.'
+function priceRules(price, base) {
+  return [
+    {
+      id:price,
+      invalid:() => !pricePatterns.price_ct.test(el(price).value.trim()),
+      text:'Gib für den Arbeitspreis eine Zahl ab 0 mit höchstens 6 Vor- und 4 Nachkommastellen ein.'
+    },
+    {
+      id:base,
+      invalid:() => !pricePatterns.base_eur.test(el(base).value.trim()),
+      text:'Gib für den Grundpreis eine Zahl ab 0 mit höchstens 6 Vor- und 2 Nachkommastellen ein.'
+    }
+  ]
+}
+const validPrices = validateFields('tariff', 'priceError', priceRules('price_ct','base_eur'))
+const validChange = validateFields('tariffChange', 'changeError', priceRules('changePrice','changeBase'))
+const validPayments = validateFields('payments', 'paymentError', paymentInputs.map((field, i) => ({
+  id:field.id,
+  invalid:() => !!field.value.trim() && !pricePatterns.base_eur.test(field.value.trim()),
+  text:monthNames[i] + ' · Gib einen Betrag ab 0 mit höchstens 6 Vor- und 2 Nachkommastellen ein.'
+})))
+
+function saveChange(tariff) {
+  request('tariff_change', {month:changeDate,tariff,expected:changeExpected}, 'tariffChange')
+}
+el('tariffChange').onsubmit = event => {
+  event.preventDefault()
+  if (validChange()) saveChange(changeValues())
+}
+el('removeChange').onclick = () => {
+  if (confirm('Tarifwechsel ab ' + month(changeDate) + ' entfernen? Danach gilt wieder der vorherige Tarif, sofern vorhanden.')) {
+    saveChange(null)
   }
-])
+}
+el('payments').onsubmit = async event => {
+  event.preventDefault()
+  if (!validPayments()) return
+  const changes = paymentChanges()
+  if (!changes.length) {
+    feedback('payments', 'Keine offenen Änderungen.')
+    return
+  }
+  const removed = changes.filter(item => item.amount_eur == null).map(item => month(item.month))
+  if (removed.length && !confirm('Gespeicherte Abschläge entfernen für ' + removed.join(', ') + '?')) return
+  // Keep the original snapshot for every month, even as earlier POSTs return newer data.
+  for (const item of changes) pendingPayments.add(item.month)
+  for (const [index, item] of changes.entries()) {
+    feedback('payments', 'Speichere ' + (index + 1) + ' von ' + changes.length + ' …')
+    const saved = await request('payment', item, 'payments')
+    pendingPayments.delete(item.month)
+    if (!saved) {
+      pendingPayments.clear()
+      const problem = el('payments').querySelector('[role=status]').textContent
+      feedback('payments', index + ' von ' + changes.length + ' Änderungen gespeichert. ' +
+        month(item.month) + ' · ' + problem, true)
+      return
+    }
+  }
+  const message = changes.length === 1 ? 'Abschlag für ' + month(changes[0].month) +
+    (removed.length ? ' entfernt.' : ' gespeichert.') : 'Änderungen für ' + changes.length + ' Monate gespeichert.'
+  feedback('payments', message + (paymentChanges().length ? ' Neuere Änderungen sind noch nicht gespeichert.' : ''))
+}
 
 el('schedule').onsubmit = e => {
   e.preventDefault()
@@ -510,16 +818,16 @@ el('tariff').onsubmit = e => {
   e.preventDefault()
   if (!validPrices()) return
   const tariff = {price_ct:el('price_ct').value.trim(),base_eur:el('base_eur').value.trim()}
-  request('tariff', {tariff}, 'tariff')
+  request('tariff', {tariff,expected:tariffExpected}, 'tariff')
 }
 el('removePrice').onclick = () => {
-  if (confirm('Gespeicherten Tarif entfernen? Die Messwerte bleiben erhalten.')) {
-    request('tariff', {tariff:null}, 'tariff')
+  if (confirm('Grundtarif entfernen? Tarifwechsel, Abschläge und Messwerte bleiben erhalten.')) {
+    request('tariff', {tariff:null,expected:tariffExpected}, 'tariff')
   }
 }
 for (const k of ['history','manual','delete','reset']) el(k).onclick = () => {
   if (k === 'delete' && !confirm('Gespeicherte Zugangsdaten löschen? Der Verlauf bleibt erhalten.')) return
-  if (k === 'reset' && !confirm('Alle lokalen Messwerte, Tarif und Einstellungen endgültig löschen? Externe Sensoren bleiben unverändert.')) return
+  if (k === 'reset' && !confirm('Alle lokalen Messwerte, Tarife, Abschläge und Einstellungen endgültig löschen? Externe Sensoren bleiben unverändert.')) return
   request(k, {}, ['delete','reset'].includes(k) ? 'portal' : null)
 }
 request()

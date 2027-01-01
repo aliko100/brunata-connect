@@ -1,0 +1,66 @@
+:host {
+  display:block;
+  min-width:0;
+  container:report / inline-size;
+}
+* {box-sizing:border-box}
+[hidden], p:empty, small:empty {display:none!important}
+:focus-visible {outline:3px solid var(--focus); outline-offset:3px}
+::selection {background:var(--accent); color:var(--surface)}
+ha-card {
+  display:block;
+  background:var(--ha-card-background,var(--card-background-color,var(--surface)));
+  color:var(--primary-text-color,var(--text));
+  font:var(--text-base)/var(--leading-body) var(--ha-font-family-body,var(--font));
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+  padding:var(--space-4);
+}
+h2, p, dl, dd {margin:0}
+h2 {font:var(--weight-title) var(--text-title)/var(--leading-title) var(--ha-font-family-heading,var(--font))}
+header {display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-3); align-items:center; justify-content:space-between}
+header h2 {display:flex; align-items:center; gap:var(--space-2); min-width:0}
+header ha-icon {color:var(--accent); --mdc-icon-size:22px}
+p,dt,small {color:var(--muted); font-size:var(--text-sm)}
+#notice:not(:empty), #missing:not(:empty) {margin-top:var(--space-3)}
+#notice[data-error] {color:var(--danger)}
+dl {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); margin-block:var(--space-4) var(--space-2)}
+dl.wide {grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
+dl>div {min-width:0}
+dd {font-size:1.25rem; line-height:var(--leading-value); font-weight:var(--weight-title); margin-top:var(--space-1); letter-spacing:-.02em}
+#month {color:var(--accent)}
+small {display:block; margin-top:var(--space-1); font-weight:400; line-height:var(--leading-body); letter-spacing:normal}
+#billingSummary {margin-top:var(--space-3)}
+#billingPeriod {color:var(--muted); font:inherit; font-size:var(--text-sm); font-weight:var(--weight-label); margin:0}
+#amounts {display:flex; flex-wrap:wrap; gap:0 var(--space-4); color:inherit}
+#amounts :empty {display:none}
+#balance {font-weight:var(--weight-title)}
+#chart {border-top:var(--divider); margin-top:var(--space-4); padding-top:var(--space-4)}
+button,select {font:inherit; min-width:0; max-width:100%; min-height:44px; border-radius:var(--radius-control)}
+select {
+  height:max(44px,2.75rem);
+  border:var(--control-frame);
+  background:var(--surface);
+  color:var(--text);
+  padding:var(--space-2) var(--space-3);
+}
+button,summary {font-size:var(--text-sm); font-weight:var(--weight-action); cursor:pointer}
+button {border:1px solid transparent; padding:var(--space-2) var(--space-4); color:var(--accent); background:none}
+#retry {padding-inline:0; text-decoration:underline; text-underline-offset:.2em}
+@container report (max-width:19rem) {
+  ha-card {padding:var(--space-3)}
+  dl {grid-template-columns:1fr}
+}
+@container report (min-width:33rem) {
+  dd {font-size:var(--text-amount)}
+  ha-card {padding:var(--space-5)}
+}
+/* Keep the user's text size and give long headings the icon's space. */
+@container report (max-width:13rem) {
+  ha-card {padding-inline:var(--space-1)}
+  header ha-icon {display:none}
+  h2 {hyphens:auto}
+}
+@container months (max-width:6.25rem) {
+  #chart #bars button {grid-column:span 6}
+}

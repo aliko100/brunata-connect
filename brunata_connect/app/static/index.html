@@ -81,6 +81,14 @@
           <dd><button class="link" id="setPrice">Tarif einrichten</button></dd>
         </div>
       </dl>
+      <section id="billingSummary" aria-labelledby="billingPeriod" hidden>
+        <div>
+          <h2 id="billingPeriod"></h2>
+          <div class="billingAmounts"><span id="paidAmount"></span><strong id="balance"></strong></div>
+          <p id="billingGaps"></p>
+        </div>
+        <button class="link" id="openPayments" aria-controls="payments">Abschläge erfassen</button>
+      </section>
       <p id="missing"></p>
       <section id="chart"></section>
       <p id="forecast"></p>
@@ -126,9 +134,11 @@
       </div>
     </div>
     <div class="setting">
-      <div><h2>Heiztarif</h2>
-        <p>Die Schätzung verwendet denselben Tarif für alle angezeigten Monate. Auch bei 0 kWh zählt der Grundpreis.</p>
-        <p>Sie ersetzt keine Abrechnung.</p>
+      <div><h2>Grundtarif</h2>
+        <p id="baseValidity"></p>
+        <p>Auch bei 0 kWh zählt der Grundpreis. Die Schätzung ersetzt keine Abrechnung.</p>
+        <p id="costAccess">Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar.</p>
+        <button class="link" id="openChange" aria-controls="tariffChange">Tarifwechsel eintragen</button>
       </div>
       <form id="tariff">
         <div class="fields">
@@ -139,6 +149,47 @@
         <div class="actions">
           <button type="submit">Tarif speichern</button>
           <button type="button" class="danger" id="removePrice">Tarif entfernen</button>
+        </div>
+        <p role="status"></p>
+      </form>
+    </div>
+    <div class="setting">
+      <div>
+        <h2 id="changeHeading" tabindex="-1">Tarifwechsel</h2>
+        <p>Die Preise gelten ab dem gewählten Monat bis zum nächsten Wechsel. Du kannst auch ohne Grundtarif beginnen.</p>
+        <div id="changeList"></div>
+      </div>
+      <form id="tariffChange" aria-labelledby="changeHeading" novalidate>
+        <div class="fields">
+          <label>Gültig ab<select id="changeMonth"></select></label>
+          <label>Jahr<select id="changeYear"></select></label>
+        </div>
+        <div class="fields">
+          <label>Arbeitspreis (ct/kWh)<input inputmode="decimal" id="changePrice" required></label>
+          <label>Grundpreis (€/Monat)<input inputmode="decimal" id="changeBase" required></label>
+        </div>
+        <p id="changeError" role="alert"></p>
+        <div class="actions">
+          <button type="submit">Wechsel speichern</button>
+          <button type="button" class="danger" id="removeChange" hidden>Wechsel entfernen</button>
+        </div>
+        <p role="status"></p>
+      </form>
+    </div>
+    <div class="setting">
+      <div>
+        <h2 id="paymentHeading" tabindex="-1">Gezahlte Abschläge</h2>
+        <p>Trage pro Monat den tatsächlich gezahlten Betrag in Euro ein. Bei keiner Zahlung trägst du 0 ein. Unbekannte Beträge bleiben leer.</p>
+        <p>Zum Entfernen das Feld leeren und speichern.</p>
+        <p>Wer den Monatsverbrauch lesen darf, sieht die Summe und die Differenz zu den geschätzten Kosten.</p>
+      </div>
+      <form id="payments" aria-labelledby="paymentHeading" novalidate>
+        <label>Zahlungsjahr<select id="paymentYear"></select></label>
+        <div id="paymentFields"></div>
+        <p id="paymentError" role="alert"></p>
+        <div class="actions">
+          <button type="submit" id="savePayments">Abschläge speichern</button>
+          <button type="button" class="link" id="toReport">Zum Verbrauch</button>
         </div>
         <p role="status"></p>
       </form>
@@ -164,6 +215,7 @@
       <div>
         <h2>Sensoren für Home Assistant</h2>
         <p id="importResult"></p>
+        <p id="cardHint" hidden>Mit aktiviertem Monatsverbrauch kannst du die Karte hinzufügen. Wähle im Dashboard „Bearbeiten → Karte hinzufügen → Nach Karte → BRUNATA Connect“.</p>
       </div>
       <div id="devicePanel">
         <p id="deviceState" role="status" tabindex="-1"></p>

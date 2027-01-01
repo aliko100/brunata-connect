@@ -1,6 +1,6 @@
 ---
 name: BRUNATA Connect
-description: Heizverbrauch, Vergleich und geschätzte Kosten im Home-Assistant-Ingress.
+description: Heizverbrauch, Vergleich, Kosten und Abschläge in Ingress und Lovelace.
 colors:
   accent: "#007482"
   secondary: "#4e6574"
@@ -166,6 +166,18 @@ Die Hausmarke und zwei Ansichten teilen sich eine Kopfzeile. Darunter gliedern f
 - Tabellarische Ziffern mit Einheiten und deutschem Zahlenformat.
 - Form und Text unterscheiden Messung, Prognose, Null und Datenlücke.
 
+### Lovelace-Karte
+
+Das mitgelieferte [Modul](../dashboard/card.js) nutzt die Farb-, Typografie- und Abstandswerte aus der App. Die Karte übernimmt Hintergrund, Schrift, Rahmen und Farbschema von Home Assistant, soweit verfügbar. Die Grafik nutzt die gemeinsamen Komponenten im eigenen Shadow DOM. Das kompakte Layout zeigt Messmonat, Jahressumme und Abrufzeit auch ohne Diagramm. Einstellungen und Anmeldung bleiben in der App.
+
+Die Breite der Karte bestimmt die Aufteilung. Bis 19rem stehen die Messwerte untereinander. Bei höchstens 13rem nutzt die Überschrift auch den Platz des Heizsymbols. Bei höchstens 6,25rem verfügbarer Breite für die Monatsauswahl passen je zwei Tasten in eine Reihe. Die Schrift folgt den Browsereinstellungen.
+
+### Abrechnung bis zum letzten Messmonat
+
+Die Zeile für Abschläge verbindet Zeitraum, Gesamtsumme und eine in Worten benannte Schätzung. „Nachzahlung“, „Guthaben“ und „Ausgeglichen“ sind ohne Farbe unterscheidbar. Bei unvollständigen Angaben nennt die App die betroffenen Monate. Auf der Lovelace-Karte genügt ihre Anzahl. Die Kartenoption für Kosten umfasst alle Geldbeträge.
+
+Arbeitspreis und monatlicher Grundpreis stehen immer zusammen. Die Liste der Tarifwechsel kennzeichnet den für den Messmonat geltenden Eintrag. Gezahlte Beträge stehen in Kalenderreihenfolge mit dem zugehörigen Jahr und Geldbetrag. Die App nutzt die vorhandenen Formularelemente und Abstände. Bei 43rem und weniger sind die Zahlungen zweispaltig, bis 18rem einspaltig. Die Aktionen folgen direkt auf die Eingaben, auch bei längerem Erklärungstext. Eine Änderung in einem anderen Fenster bleibt bis zur Klärung sichtbar.
+
 ## Colors
 
 Die Flächen wechseln zwischen Weiß und dunklem Blaugrün. Die App verwendet in beiden Modi dieselben semantischen CSS-Variablen.
@@ -257,7 +269,7 @@ Der Heiztarif gilt für die gesamte Wohnung. Ändert oder entfernt jemand den Ta
 
 **Abruf und Sensoren.** Der globale Status nennt laufende Abrufe und Störungen, bei Verbindungsabbruch mit „Erneut versuchen“, bei gesperrter Anmeldung mit „Zugang prüfen“. Bei Abruffehler oder gesperrter Anmeldung trägt ein vorhandener Zeitstempel die Bezeichnung „Letzter erfolgreicher Abruf“. Unterstützt der Browser die eingestellte Zeitzone nicht, zeigt die App Zeitstempel im Bericht und im Fehlerprotokoll in UTC mit dem Zusatz „ · UTC“ an. Der gespeicherte Zeitplan bleibt unverändert. „Fehlerprotokoll öffnen“ führt aus dem Bericht zur aufgeklappten Fehlerliste und setzt den Fokus auf deren Überschrift. Der Synchronisierungsabschnitt nennt neue oder korrigierte Monate, offene Lücken und den Grund des nächsten Termins. „Sensoren einrichten“ führt zur Geräteverbindung. Erst nach einem bestätigten Lesezugriff erscheint „Sensoren verwalten“.
 
-**Monatsvergleich.** [chart.js](../brunata_connect/app/static/chart.js) zeichnet zwölf Monate auf einer linearen kWh-Skala ab null mit vier gleichen Intervallen. Rechts vom gewählten Jahr steht die schmalere Vorjahressäule, sofern Vorjahresdaten existieren. Prognosen tragen eine Schraffur von −45° mit 2px Strich und 3px Zwischenraum. Auch eine Vorjahresprognose behält die Farbe ihrer Reihe.
+**Monatsvergleich.** [chart.js](../brunata_connect/app/static/chart.js) zeichnet zwölf Monate auf einer linearen kWh-Skala ab null mit vier gleichen Intervallen. Die zweite, schmalere Säule zeigt das wählbare Vergleichsjahr. Für die Vergleichssummen zählen nur in beiden Jahren gemessene Monate. Bei wenig Platz kennzeichnet „Monat wählen“ das separate Tastenraster. Die zugehörige Säulengruppe erhält einen Rahmen. Prognosen tragen eine Schraffur von −45° mit 2px Strich und 3px Zwischenraum. Auch eine Vorjahresprognose behält die Farbe ihrer Reihe.
 
 Die Jahresprognose unter dem Diagramm erscheint nur für das Berichtsjahr vor Abschluss des Dezembers. Beim Wechsel in ein anderes Jahr verschwindet auch ein eventueller Hinweis auf eine fehlende Jahresprognose. Monatliche Prognosen folgen weiterhin den Daten des jeweiligen Monats. Eine Messung hat Vorrang.
 

@@ -36,6 +36,43 @@ CURRENT = [681.4, 548.2, 397.1, 172.5, 65, 21.2, 0, 0, 51.7, 210.4, 406.7]
 PRIOR = [795.5, 618.2, 424.9, 190.5, 84.8, 13.3, 0, 0, 44.9, 224.1, 497.5, 676.2]
 
 
+BILLING_CASES = [
+    ("payment-gap", 320, "dark"),
+    ("payment-zero", 360, "light"),
+    ("payment-due", 390, "dark"),
+    ("payment-even", 430, "light"),
+    ("price-gap", 390, "light"),
+    ("payment-gap", 1024, "light"),
+    ("price-gap", 1440, "dark"),
+]
+
+
+async def assert_billing(root, case):
+    """Apply the same business expectations in Ingress and the shipped card."""
+    paid = root.locator("#paidAmount")
+    balance = root.locator("#balance")
+    gaps = root.locator("#billingGaps")
+    if case == "dashboard":
+        await expect(paid).to_have_text("Gezahlt 445,50 €")
+        await expect(balance).to_have_text("Guthaben ca. 3,85 €")
+    elif case == "payment-due":
+        await expect(paid).to_have_text("Gezahlt 385,00 €")
+        await expect(balance).to_have_text("Nachzahlung ca. 56,65 €")
+    elif case == "payment-zero":
+        await expect(paid).to_have_text("Gezahlt 0,00 €")
+        await expect(balance).to_have_text("Nachzahlung ca. 441,65 €")
+    elif case == "payment-gap":
+        await expect(paid).to_be_empty()
+        await expect(balance).to_be_empty()
+        await expect(gaps).to_contain_text("Abschläg")
+    elif case == "price-gap":
+        await expect(paid).to_have_text("Gezahlt 445,50 €")
+        await expect(balance).to_be_empty()
+        await expect(gaps).to_contain_text("Tarif fehlt")
+    elif case == "payment-even":
+        await expect(balance).to_have_text("Ausgeglichen")
+
+
 def fixture(case, clock):
     service = Connect(":memory:")
     if case in {"setup", "text-setup"}:
@@ -60,6 +97,10 @@ def fixture(case, clock):
     else:
         rows.update({(f"2026-{m:02}", False): v for m, v in enumerate(CURRENT, 1)})
         rows["2026-12", True] = 590
+    if case == "comparison":
+        rows.update({("2022-01", False): 800, ("2022-02", False): 500, ("2022-07", False): 0})
+    if case == "one-year":
+        rows = {k: v for k, v in rows.items() if k[0].startswith("2026")}
     if case == "missing":
         del rows["2026-04", False], rows["2026-11", False]
     if case == "forced-prior":
@@ -75,6 +116,22 @@ def fixture(case, clock):
     db.save(rows, clock.replace(day=16).isoformat(), "history")
     if case != "no-tariff":
         db.put(tariff={"price_ct": "12.7", "base_eur": "6.90"})
+    if case in {"dashboard", "settings", "payment-entry", "text-settings", "text-enlarged",
+                "text", "compact", "comparison", "forced", "price-gap"} or case.startswith("payment-"):
+        changes = {
+            "2026-03": {"price_ct": "13.79", "base_eur": "6.90"},
+            "2026-09": {"price_ct": "16.92", "base_eur": "8.90"},
+        }
+        value = {"payment-due": "35", "payment-zero": "0"}.get(case, "40.50")
+        # A December payment must not affect the January–November balance.
+        payments = {f"2026-{i:02}": value for i in range(1, 13)}
+        if case == "payment-gap":
+            del payments["2026-02"], payments["2026-10"]
+        elif case == "price-gap":
+            db.put(tariff=None)
+        elif case == "payment-even":
+            payments["2026-01"] = "36.65"
+        db.put(tariff_changes=changes, payments=payments)
     if case == "long-tariff":
         db.put(tariff={"price_ct": "999999.9999", "base_eur": "999999.99"})
     if "sensors" in case and case != "sensors-connected":
@@ -187,8 +244,8 @@ async def screenshot(page, path, zoom):
         bounds = metrics["contentSize"]
         assert abs(metrics["cssVisualViewport"]["zoom"] * 100 - zoom) < 0.1
         # CDP captures live transitions, including the active navigation underline.
-        await page.locator("nav").evaluate("""async nav => {
-            const transitions = nav.getAnimations({subtree: true})
+        await page.locator("body").evaluate("""async body => {
+            const transitions = body.getAnimations({subtree: true})
                 .filter(a => a instanceof CSSTransition && Number.isFinite(a.effect.getComputedTiming().endTime))
             await Promise.all(transitions.map(a => a.finished))
         }""")
@@ -249,6 +306,7 @@ async def capture(page, case, name, args, zoom=100):
             await expect(page.locator("#finishSetup")).to_be_hidden()
             await page.locator("#openDevice").click()
             await expect(page.locator("#integrations")).to_be_focused()
+            await expect(page.locator("#cardHint")).to_contain_text("Nach Karte")
         elif "sensors" in case:
             await expect(page.locator("#finishSetup")).to_be_visible()
             await expect(page.locator("#integrations")).to_be_hidden()
@@ -279,7 +337,13 @@ async def capture(page, case, name, args, zoom=100):
             await expect(page.locator("#history")).to_be_visible()
         else:
             await expect(page.locator("#bars button")).to_have_count(12)
-        if case in {"settings", "invalid", "text-settings", "schedule-error"}:
+        await assert_billing(page, case)
+        if case == "payment-entry":
+            await page.click("#openPayments")
+            await expect(page.locator("#paymentHeading")).to_be_focused()
+            await expect(page.locator("#payment07")).to_have_value("40,50")
+            await page.fill("#payment07", "0")
+        elif case in {"settings", "invalid", "text-settings", "schedule-error"}:
             await page.get_by_text("Einstellungen", exact=True).first.click()
             await expect(page.locator("#tariff")).to_be_visible()
             if case == "invalid":
@@ -330,6 +394,28 @@ async def capture(page, case, name, args, zoom=100):
             if not supported:
                 for selector in ("#last", "#next", "#errors"):
                     await expect(page.locator(selector)).to_contain_text("UTC")
+        elif case == "comparison":
+            await page.select_option("#comparisonyear", "2022")
+            await expect(page.locator(".chart-comparison")).to_contain_text("Jan–Feb, Jul")
+            # Keep each contiguous period legible when the coverage line wraps.
+            assert await page.locator(".chart-comparison").evaluate("""report => {
+                const walker = document.createTreeWalker(report, NodeFilter.SHOW_TEXT)
+                for (let node; (node = walker.nextNode());) {
+                    const start = node.textContent.indexOf('Jan–Feb')
+                    if (start < 0) continue
+                    const range = document.createRange()
+                    range.setStart(node, start)
+                    range.setEnd(node, start + 7)
+                    return range.getClientRects().length === 1
+                }
+                return false
+            }"""), "Zeitraum über mehrere Zeilen verteilt"
+            await expect(page.locator("#total")).to_have_text("2.554,2 kWh")
+            await page.locator("#chart summary").click()
+            await expect(page.locator("#chart thead th").last).to_have_text("2022")
+        elif case == "one-year":
+            await expect(page.locator("#comparisonyear")).to_be_hidden()
+            await expect(page.locator("#bars .prior")).to_have_count(0)
         elif case == "historic":
             await page.select_option("#chartyear", "2025")
             await expect(page.locator("#forecast")).to_be_hidden()
@@ -351,7 +437,7 @@ async def capture(page, case, name, args, zoom=100):
                 await expect(page.get_by_role("tooltip")).to_contain_text("Prognose")
         elif case == "focus":
             # A status poll must not shift content or move keyboard focus.
-            await page.locator("#chartyear").focus()
+            await page.locator("#comparisonyear").focus()
             # macOS WebKit skips buttons during standard Tab navigation.
             include_buttons = sys.platform == "darwin" and args.engine == "webkit"
             await page.keyboard.press("Alt+Tab" if include_buttons else "Tab")
@@ -397,7 +483,7 @@ async def capture(page, case, name, args, zoom=100):
         elif case == "dashboard":
             await expect(page.locator("#month")).to_have_text("406,7 kWh")
             await expect(page.locator("#total")).to_have_text("2.554,2 kWh")
-            await expect(page.locator("#cost")).to_have_text("400,28 €")
+            await expect(page.locator("#cost")).to_have_text("441,65 €")
         await page.evaluate("document.fonts.ready")
         await page.evaluate("window.scrollTo(0,0)")
         # Allow Chromium's transient tap feedback to clear before capturing.
@@ -537,6 +623,10 @@ async def run(args):
             ("shared-error", 1440, "dark"),
             ("shared-tariff", 320, "light"),
             ("shared-tariff", 1440, "dark"),
+            ("comparison", 320, "dark"),
+            ("comparison", 390, "light"),
+            ("comparison", 1440, "light"),
+            ("one-year", 390, "light"),
             ("historic", 390, "light"),
             ("historic", 1440, "dark"),
             ("focus", 390, "light"),
@@ -547,6 +637,8 @@ async def run(args):
             ("table", 360, "dark"),
             ("table", 1024, "light"),
         ]
+        scenarios += BILLING_CASES
+        scenarios += [("payment-entry", w, mode) for w in SIZES for mode in ("light", "dark")]
         if args.engine == "chromium":
             scenarios += [
                 ("text-enlarged", 320, "light"),
@@ -575,31 +667,39 @@ async def run(args):
             print(name, flush=True)
         await browser.close()
 
-        # Real Chrome page zoom. Check CSS pixels independently of the profile
-        # preference, which a future Chromium version might no longer consume.
-        zoom_levels = (125, 150, 200, 400) if args.engine == "chromium" else ()
-        for zoom in zoom_levels:
-            with TemporaryDirectory() as path:
-                profile = Path(path) / "Default"
-                profile.mkdir()
-                level = math.log(zoom / 100) / math.log(1.2)
-                prefs = {"partition": {"default_zoom_level": {"x": level}}}
-                (profile / "Preferences").write_text(json.dumps(prefs))
-                context = await pw.chromium.launch_persistent_context(
-                    path,
-                    no_viewport=True,
-                    executable_path=binary,
-                    channel=None if binary else "chromium",
-                    args=["--window-size=1280,950"],
-                    locale="de-DE",
-                )
-                name = f"zoom-{zoom}"
-                results[name] = await capture(
-                    context.pages[0], "dashboard", name, args, zoom
-                )
-                assert abs(results[name]["width"] - 128000 / zoom) <= 1, results[name]
-                await context.close()
-                print(name, flush=True)
+        await zoom_checks(pw, binary, args, results, capture)
+    report_results(args, results)
+
+
+async def zoom_checks(pw, binary, args, results, capture_case):
+    # Real Chrome page zoom. Check CSS pixels independently of the profile
+    # preference, which a future Chromium version might no longer consume.
+    zoom_levels = (125, 150, 200, 400) if args.engine == "chromium" else ()
+    for zoom in zoom_levels:
+        with TemporaryDirectory() as path:
+            profile = Path(path) / "Default"
+            profile.mkdir()
+            level = math.log(zoom / 100) / math.log(1.2)
+            prefs = {"partition": {"default_zoom_level": {"x": level}}}
+            (profile / "Preferences").write_text(json.dumps(prefs))
+            context = await pw.chromium.launch_persistent_context(
+                path,
+                no_viewport=True,
+                executable_path=binary,
+                channel=None if binary else "chromium",
+                args=["--window-size=1280,950"],
+                locale="de-DE",
+            )
+            name = f"zoom-{zoom}"
+            results[name] = await capture_case(
+                context.pages[0], "dashboard", name, args, zoom
+            )
+            assert abs(results[name]["width"] - 128000 / zoom) <= 1, results[name]
+            await context.close()
+            print(name, flush=True)
+
+
+def report_results(args, results):
     report = args.output / "layout.json"
     report.write_text(json.dumps(results, indent=2, ensure_ascii=False))
     issues = {

@@ -16,7 +16,7 @@ Die App zeigt, wie viel Heizenergie zuletzt und seit Januar verbraucht wurde, wi
 
 ## Positioning
 
-Eine unabhängige Home-Assistant-App liest Monatswerte aus dem Portal und speichert sie lokal. Die Geräteintegration bezieht Messwerte über eine vom Supervisor vermittelte lokale Verbindung. Die Auswahl der Sensoren erfolgt an einer einzigen Stelle in Home Assistant.
+Eine unabhängige Home-Assistant-App liest Monatswerte aus dem Portal und speichert sie lokal. Die Geräteintegration bezieht Messwerte über eine vom Supervisor vermittelte lokale Verbindung. Die Auswahl der Sensoren erfolgt an einer einzigen Stelle in Home Assistant. Die mitgelieferte Lovelace-Karte lässt sich im eigenen Dashboard hinzufügen und ohne YAML bearbeiten. Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar.
 
 ## Operating Context
 
@@ -26,7 +26,8 @@ Monatliche Werte in kWh, deutsche Zahlen und Datumsangaben, Zugang über Ingress
 
 - Die Abfrage betrifft die Heizung einer Wohnung. Der jüngste abgeschlossene Ist-Monat bestimmt den ausgewiesenen Zeitraum.
 - Ein echter Nullwert, eine Lücke, eine ausdrücklich gemeldete Prognose und ein noch offener Monat haben verschiedene Bedeutungen.
-- Kosten sind eine Schätzung mit Arbeitspreis in ct/kWh und Grundpreis in €/Monat. Eine verbindliche Abrechnung liefert die App nicht.
+- Kennzahlen beziehen sich auf den jüngsten Messzeitraum. In der Grafik zählen für zwei beliebige Jahre nur Monate mit beidseitigen Messungen. Zeiträume und Lücken bleiben nachvollziehbar.
+- Kosten sind eine Schätzung mit Arbeitspreis in ct/kWh und Grundpreis in €/Monat. Tarifwechsel gelten ab dem angegebenen Monat. Für einen Saldo müssen alle Messwerte, Preise und Zahlungen von Januar bis zum letzten Messmonat vorliegen. Eine eingetragene Null ist ein bekannter Betrag. Eine verbindliche Abrechnung liefert die App nicht.
 - Keine externen Schrift-, Diagramm- oder Analyse-Dienste. Relative Pfade, bestehende Ingress-Grenzen, Anmeldeschutz und lokale Daten erhalten.
 
 ## Brand Commitments

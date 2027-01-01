@@ -3,15 +3,51 @@
   container: chart / inline-size;
   font-variant-numeric: tabular-nums;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
-.chart-heading, .chart-legend, #chart .key {
+.chart-heading, .chart-legend, .chart-totals, #chart .key {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 .chart-heading { justify-content: space-between }
-#chartyear { min-height: 44px; width: auto }
+.chart-years:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  width: min(100%, 16rem);
+}
+.chart-years label { font-size: var(--text-sm); min-width: 0 }
+.chart-years select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: .25rem;
+  font-size: 1rem;
+}
+.chart-comparison {
+  margin-top: var(--space-3);
+  text-wrap: pretty;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.chart-range { white-space: nowrap }
+.chart-totals {
+  margin-top: var(--space-2);
+  column-gap: var(--space-4);
+  color: var(--text, inherit);
+}
+.chart-totals strong { font-size: inherit }
+.chart-totals .sample { flex: none }
+@container chart (max-width: 30rem) {
+  .chart-years:not([hidden]) { width: 100% }
+  .chart-totals { column-gap: var(--space-3) }
+}
+@container chart (max-width: 14rem) {
+  .chart-years:not([hidden]) { grid-template-columns: minmax(0, 1fr) }
+}
+
 .chart-legend {
   margin-block: var(--space-2) var(--space-3);
   column-gap: var(--space-4);
@@ -198,7 +234,7 @@
     align-self: start;
     margin-top: var(--offset);
   }
-  #bars button:nth-child(even) { --offset: calc(var(--plot-height) + var(--space-2) + max(44px, 1.75rem)) }
+  #bars button:nth-of-type(even) { --offset: calc(var(--plot-height) + var(--space-2) + max(44px, 1.75rem)) }
   #bars .month-label { padding: 0; height: 100% }
   #bars .pair {
     position: absolute;
@@ -211,10 +247,23 @@
   #bars .column.prior { width: 28% }
 }
 
+.month-prompt { display: none }
+
 /* When even staggered labels collide, switch to a chronological month
    keypad. Keep each bar attached to the same button and scale. */
 @container chart (max-width: 16rem) or (width < 318px) {
   #bars { position: relative; padding-top: calc(var(--plot-height) + var(--space-2)) }
+  .month-prompt {
+    display: block;
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin-block: var(--space-2);
+  }
+  #bars .selected .pair {
+    outline: 2px solid var(--focus);
+    outline-offset: -1px;
+  }
   #bars button {
     position: static;
     grid-column: span 3;

@@ -1,6 +1,6 @@
 ---
 name: BRUNATA Connect
-description: Heizverbrauch, Vergleich und geschätzte Kosten im Home-Assistant-Ingress.
+description: Heizverbrauch, Vergleich, Kosten und Abschläge in Ingress und Lovelace.
 colors:
   accent: "#007482"
   secondary: "#4e6574"
@@ -168,6 +168,7 @@ Don't:
 - Don't Verwende den letzten Abruf als Datum des Messwerts.
 Do:
 - Do Zeige Zeitraum und Einheit am Wert und kennzeichne geschätzte Kosten mit „ca.“.
+- Do Zeige gezahlte Abschläge und geschätzte Differenz für denselben Messzeitraum. Fehlende Beträge bleiben offen.
 - Do Prüfe die Monatsauswahl mit Tastatur, Touch und Maus sowie die Tabelle ohne Farbinformation.
 - Do Gleiche bei Änderungen die CSS-Variablen für beide Farbschemata mit diesem Dokument und der [Komponentenvorschau](.impeccable/design.json) ab.
 Components (10): Hauptaktion, Nebenaktion, Textaktion, Löschaktion, Navigation, Eingabe und Auswahl, Status, Messmonat, Diagrammlegende, Monatswechsel
@@ -176,5 +177,7 @@ Map: brunata_connect/app/static/app.js
 Map: brunata_connect/app/static/style.css
 Map: brunata_connect/app/static/chart.css
 Map: brunata_connect/app/static/chart.js
+Map: dashboard/card.js
+Map: dashboard/card.css
 Map: .impeccable/design.json
 Full: .impeccable/design-full.md (read a section when you need its detail)

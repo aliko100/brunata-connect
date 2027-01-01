@@ -13,7 +13,7 @@ from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 from aiohasupervisor.models import Discovery
@@ -206,6 +206,73 @@ async def exercise(hass, app, discovery, stack, guided):
     assert "Heizverbrauch" in before["last_month"].attributes["friendly_name"]
     print("One device with two named entities, kWh and a genuine zero OK")
 
+    # Use the real HA registry and the same callback that serves the dashboard.
+    from custom_components.brunata_connect.dashboard import websocket_dashboard
+
+    connection = MagicMock()
+    connection.user.is_admin = False
+    connection.user.permissions.check_entity.return_value = False
+
+    def request_dashboard():
+        connection.reset_mock()
+        websocket_dashboard(hass, connection, {"id": 8, "type": "brunata_connect/dashboard"})
+
+    request_dashboard()
+    connection.send_result.assert_not_called()
+    connection.send_error.assert_called_once()
+    connection.user.permissions.check_entity.assert_called_once_with(
+        before["last_month"].entity_id, "read"
+    )
+    connection.user.permissions.check_entity.return_value = True
+    request_dashboard()
+    result = connection.send_result.call_args.args[1]
+    assert result["entity_id"] == before["last_month"].entity_id
+    assert result["data"]["monthly_kwh"] == {"2026-01": 125, "2026-02": 0}
+    assert "token" not in str(result) and "password" not in str(result)
+    assert "monthly_kwh" not in before["last_month"].attributes
+    coordinator = entry.runtime_data
+    report = coordinator.data["dashboard"]
+    # The card must handle a previous 0.4 app and project only billing totals.
+    coordinator.data["dashboard"] = {k:v for k,v in report.items() if k != "billing"}
+    request_dashboard()
+    assert connection.send_result.call_args.args[1].get("billing") is None
+    summary = {
+        "start": "2026-01", "end":"2026-02", "paid_eur":"23.00", "balance_eur":"1.13",
+        "reading_gaps":0,"price_gaps":0,"payment_gaps":0,
+    }
+    coordinator.data["dashboard"] = {
+        **report, "billing": {**summary,"payments":{"2026-01":"23"},"token":"private"},
+    }
+    request_dashboard()
+    assert connection.send_result.call_args.args[1]["billing"] == summary
+    for invalid in (
+        {"end": "2025-02"}, {"paid_eur": {"payments": {}}}, {"price_gaps": 1},
+    ):
+        coordinator.data["dashboard"] = {**report, "billing": {**summary, **invalid}}
+        request_dashboard()
+        assert connection.send_result.call_args.args[1]["billing"] is None
+    connection.user.permissions.check_entity.return_value = False
+    request_dashboard()
+    connection.send_result.assert_not_called()
+    connection.user.permissions.check_entity.return_value = True
+    for incomplete in (None, {}, {**report, "monthly_kwh": []}):
+        coordinator.data["dashboard"] = incomplete
+        request_dashboard()
+        connection.send_result.assert_not_called()
+        assert connection.send_error.call_args.args[1] == "update_required"
+    coordinator.data["dashboard"] = report
+    original = before["last_month"].entity_id
+    renamed = "sensor.heizung_unser_monat"
+    registry = er.async_get(hass)
+    registry.async_update_entity(original, new_entity_id=renamed)
+    await hass.async_block_till_done()
+    request_dashboard()
+    connection.user.permissions.check_entity.assert_called_once_with(renamed, "read")
+    assert connection.send_result.call_args.args[1]["entity_id"] == renamed
+    registry.async_update_entity(renamed, new_entity_id=original)
+    await hass.async_block_till_done()
+    print("Card follows monthly sensor permission and renames, rejects incomplete data OK")
+
     async def select(keys):
         options = await hass.config_entries.options.async_init(entry.entry_id)
         assert list(map(str, options["data_schema"].schema)) == ["sensors"]
@@ -224,6 +291,9 @@ async def exercise(hass, app, discovery, stack, guided):
     assert entities()["sync_at"].state.startswith("2026-03-16")
     await select(["year_to_date", "sync_at"])
     assert hass.states.get(before["last_month"].entity_id) is None
+    request_dashboard()
+    connection.send_result.assert_not_called()
+    connection.send_error.assert_called_once()
     assert entities()["year_to_date"].entity_id == before["year_to_date"].entity_id
     await view.async_process_new(discovery[0])
     await hass.async_block_till_done(wait_background_tasks=True)

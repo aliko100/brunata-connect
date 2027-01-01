@@ -66,6 +66,15 @@ class Dashboard(AioHTTPTestCase):
         await self.page.click("#fixLogin")
         await expect(self.page.locator("#email")).to_be_focused()
 
+    async def test_tariff_discloses_monthly_reader_access(self):
+        await self.data()
+        await self.page.click("#setPrice")
+        note = self.page.locator("#costAccess")
+        await expect(note).to_be_visible(timeout=1200)
+        await expect(note).to_contain_text("Leserecht für den Monatsverbrauch")
+        await expect(note).to_contain_text("Kosten")
+        await expect(note).to_contain_text("Abschläge")
+
     async def test_tariff_cost_includes_zero_month(self):
         await self.data()
         await expect(self.page.locator("#setPrice")).to_be_visible(timeout=1200)
@@ -161,10 +170,21 @@ class Dashboard(AioHTTPTestCase):
         await expect(self.page.locator("#discover")).to_be_hidden(timeout=700)
         await expect(self.page.locator("#deviceState")).to_contain_text("Import")
 
+    @patch("app.server.Connect.device_state", return_value="connected")
+    async def test_connected_device_explains_how_to_add_the_card(self, _device):
+        await self.data()
+        await self.page.click("#openDevice")
+        hint = self.page.locator("#cardHint")
+        await expect(hint).to_be_visible(timeout=1200)
+        await expect(hint).to_contain_text("Monatsverbrauch")
+        await expect(hint).to_contain_text("Karte hinzufügen")
+        await expect(hint).to_contain_text("BRUNATA Connect")
+
     async def test_device_setup_can_resume_in_settings(self):
         await self.data()
         await self.page.click("#openDevice")
         await expect(self.page.locator("#discover")).to_be_visible(timeout=900)
+        await expect(self.page.locator("#cardHint")).to_be_hidden()
         await expect(self.page.locator("#finishSetup")).to_be_hidden()
         await expect(self.page.locator("#devicePanel input, #devicePanel select")).to_have_count(0)
 
@@ -664,6 +684,17 @@ class Dashboard(AioHTTPTestCase):
         await expect(page.locator("#base_eur")).to_have_value("")
         await expect(page.locator("#removePrice")).to_be_hidden()
 
+    async def expect_tariff_conflict(self, button):
+        page = self.page
+        async with page.expect_response(
+            lambda r: r.request.method == "GET" and r.url.endswith("/api")
+        ) as refresh:
+            async with page.expect_response(lambda r: r.request.method == "POST") as response:
+                await button.click()
+            self.assertEqual((await response.value).status, 409)
+        await (await refresh.value).finished()
+        await expect(button).to_be_enabled()
+
     async def test_shared_tariff_keeps_draft_until_explicit_save(self):
         self.db.put(tariff={"price_ct": "12.7", "base_eur": "6.90"})
         other = await self.open_tariff_windows()
@@ -685,6 +716,9 @@ class Dashboard(AioHTTPTestCase):
         await expect(status).to_contain_text("geändert", timeout=1000)
         await self.poll_status()
         await expect(status).to_contain_text("geändert")
+        await self.expect_tariff_conflict(submit)
+        self.assertEqual(self.db.get("tariff"), {"price_ct": "15", "base_eur": "3"})
+        await expect(page.locator("#price_ct")).to_have_value("13,5")
         await submit.click()
         await expect(status).to_have_text("Tarif gespeichert.")
         await expect(page.locator("#cost")).to_have_text("34,05 €")
@@ -722,6 +756,9 @@ class Dashboard(AioHTTPTestCase):
         await self.save_tariff(other, "16", "2")
         await self.poll_status()
         await expect(status).to_contain_text("geändert")
+        page.once("dialog", lambda dialog: dialog.accept())
+        await self.expect_tariff_conflict(page.locator("#removePrice"))
+        self.assertEqual(self.db.get("tariff"), {"price_ct": "16", "base_eur": "2"})
         page.once("dialog", lambda dialog: dialog.accept())
         await page.click("#removePrice")
         await expect(status).to_have_text("Tarif entfernt.")

@@ -500,6 +500,11 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
                 for step in texts[section]["step"].values():
                     if "data" in step:
                         self.assertEqual(list(step["data"]), ["sensors"])
+                        description = step["description"].casefold()
+                        for word in (("leserecht", "monatsverbrauch", "kosten") if language == "de"
+                                     else ("read", "monthly", "costs")):
+                            self.assertIn(word, description)
+                        self.assertIn("abschläge" if language == "de" else "payments", description)
             config = texts["config"]
             self.assertIn("confirm_app", config["step"])
             self.assertIn("onboarding", config["step"])
