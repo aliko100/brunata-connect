@@ -8,11 +8,13 @@ from zoneinfo import ZoneInfo
 
 from aiohttp import web
 
-from . import portal
+from . import notifications, portal
 from .diagnostics import log, run_id
 from .discovery import Discovery
+from .export import monthly_csv
 from .model import DEFAULT, Store, previous, schedule, settings
 from .tariff import BillingConflict, billing_status, update_billing
+from .weather import Weather, WeatherUnavailable
 
 STATIC = Path(__file__).parent / "static"
 
@@ -24,6 +26,7 @@ def now():
 class Connect:
     def __init__(self, path):
         self.db = Store(path)
+        self.weather = Weather(self.db)
         self.discovery = Discovery(self.db)
         self.last_device_read = 0
         self.token = secrets.token_urlsafe(32)
@@ -44,7 +47,8 @@ class Connect:
         if self.db.get("login_pending"):
             self.message = "Anmeldung unterbrochen. Bitte Zugang prüfen und erneut speichern."
             self.db.put(
-                login_pending=False, blocked=True, retry=None, sync_error=self.message
+                login_pending=False, blocked=True, retry=None, sync_error=self.message,
+                **notifications.failure(self.db, blocked=True),
             )
             self.log(self.message)
 
@@ -66,6 +70,8 @@ class Connect:
             "forecast_year", "prior_year_same_period", "change_percent", "sync_at",
         )
         data = {k: payload.get(k) for k in keys}
+        if r.query.get("notices") == "1":
+            data["notices"] = notifications.notices(self.db)
         if r.query.get("view") == "dashboard":
             data["dashboard"] = self.dashboard(payload)
         response = web.json_response(data)
@@ -104,9 +110,17 @@ class Connect:
             state = "error"
         elif not self.db.get("login"):
             state = "setup"
+        weather = self.weather.status() if readings else None
+        climate = None
+        if weather:
+            climate = {k: weather[k] for k in ("source", "method", "status", "updated_at")}
+            climate["monthly_degree_days"] = {
+                m: value for m, value in weather["monthly_degree_days"].items() if m in readings
+            }
         return {
             "target": previous(self.today()),
             "monthly_kwh": readings,
+            "weather": climate,
             "forecast_kwh": {m: float(v) for m, v in estimates.items() if m not in readings},
             "cost_month_eur": financials["cost_month_eur"],
             "cost_ytd_eur": financials["cost_ytd_eur"],
@@ -158,6 +172,7 @@ class Connect:
             repair or errors or billing["tariff"] or billing["tariff_changes"]
             or billing["payments"] or db.get("device_token")
             or db.get("settings") or db.get("identity") or sync_error
+            or db.get("notifications") or db.get("weather")
             or db.conn.execute("SELECT 1 FROM readings LIMIT 1").fetchone()
         )
         device_state = self.device_state()
@@ -175,6 +190,8 @@ class Connect:
             "message": self.message,
             "blocked": db.get("blocked", False),
             "settings": db.get("settings", DEFAULT),
+            "notifications": notifications.preferences(db),
+            "weather": self.weather.status(),
             "next": due[0].isoformat() if due else None,
             "next_reason": next_reason,
             "missing_months": db.missing_months(today),
@@ -216,8 +233,11 @@ class Connect:
         self.job = asyncio.create_task(self.sync(mode, login, key, count))
 
     def sync_failure(self, mode):
-        if mode != "test":
-            self.db.put(sync_error=self.message)
+        if mode != "test" and not self.db.get("login_pending"):
+            self.db.put(
+                sync_error=self.message,
+                **notifications.failure(self.db, blocked=self.db.get("blocked")),
+            )
         self.log(self.message)
 
     async def sync(self, mode, login, key=None, count=0):
@@ -268,7 +288,6 @@ class Connect:
             )
             if repair:
                 log.info("Monatskorrektur abgeschlossen. Altbestand separat gesichert.")
-            self.db.put(sync_error=None)
             if first_import or repair or self.discovery.state == "error":
                 self.discovery.start()
             self.message = f"Import über {source} abgeschlossen."
@@ -324,6 +343,8 @@ class Connect:
         previous_due = False
         while True:
             if not self.busy:
+                # Weather runs independently, including while portal automation is off.
+                self.weather.refresh(self.today())
                 due = schedule(self.db, now())
                 if due != previous_due:
                     log.info(
@@ -341,6 +362,7 @@ class Connect:
     async def reset(self):
         self.busy = True
         try:
+            await self.weather.stop()
             message_id = self.db.get("discovery_uuid")
             await self.discovery.stop()
             with self.db.conn:
@@ -355,15 +377,52 @@ class Connect:
         finally:
             self.busy = False
 
-    async def api(self, r):
-        if r.method == "GET":
-            return web.json_response(self.status())
+    async def read_request(self, r):
         if r.content_type != "application/json" or not secrets.compare_digest(
             r.headers.get("X-CSRF", "").encode(), self.token.encode()
         ):
             raise web.HTTPForbidden
         try:
             body = await r.json()
+        except ValueError:
+            raise web.HTTPBadRequest(text="Anfrage konnte nicht gelesen werden.") from None
+        if not isinstance(body, dict):
+            raise web.HTTPBadRequest(text="Ungültige Anfrage.")
+        return body
+
+    async def export_csv(self, r):
+        body = await self.read_request(r)
+        if self.db.needs_repair or self.busy:
+            raise web.HTTPConflict(text="Warte, bis der Import abgeschlossen ist.")
+        try:
+            contents = monthly_csv(self.db, self.today(), body)
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text=str(exc)) from None
+        filename = f'brunata-{body["start"]}-{body["end"]}.csv'
+        return web.Response(
+            body=contents, content_type="text/csv", charset="utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    async def stations(self, r):
+        body = await self.read_request(r)
+        if body:
+            raise web.HTTPBadRequest(text="Die Stationssuche benötigt keine Standortangaben.")
+        if self.busy:
+            raise web.HTTPConflict(text="Ein Abruf läuft bereits.")
+        try:
+            stations = await self.weather.stations(self.today())
+        except WeatherUnavailable:
+            raise web.HTTPServiceUnavailable(
+                text="Die DWD-Stationen sind derzeit nicht verfügbar. Versuche es später erneut."
+            ) from None
+        return web.json_response({"stations": stations})
+
+    async def api(self, r):
+        if r.method == "GET":
+            return web.json_response(self.status())
+        body = await self.read_request(r)
+        try:
             # A second request or the timer can start while the body is arriving.
             if self.busy:
                 raise web.HTTPConflict(text="Ein Abruf läuft bereits.")
@@ -412,7 +471,10 @@ class Connect:
                 else:
                     self.start("test", login)
             elif action == "delete":
-                self.db.put(login=None, retry=None, blocked=False, setup_pending=False)
+                self.db.put(
+                    login=None, retry=None, blocked=False, setup_pending=False,
+                    notice_readings=None, notice_errors=None, notice_failures=0,
+                )
                 self.message = "Zugangsdaten gelöscht. Verlauf bleibt erhalten."
             elif action == "reset" and not login:
                 await self.reset()
@@ -425,6 +487,24 @@ class Connect:
                     ) from None
                 except ValueError as exc:
                     raise web.HTTPBadRequest(text=str(exc)) from None
+            elif action == "notifications":
+                notifications.configure(self.db, body["notifications"])
+                self.message = "Benachrichtigungen gespeichert."
+            elif action == "weather":
+                try:
+                    self.weather.select(body["station_id"], self.today())
+                except (KeyError, ValueError):
+                    raise web.HTTPBadRequest(
+                        text="Lade die Stationsliste erneut und wähle eine Station."
+                    ) from None
+                self.message = (
+                    "Wetterstation gespeichert." if body["station_id"] else "Wetterbereinigung ausgeschaltet."
+                )
+            elif action == "weather_refresh":
+                if not self.db.get("weather"):
+                    raise web.HTTPBadRequest(text="Wähle zuerst eine Wetterstation.")
+                self.weather.refresh(self.today(), force=True)
+                self.message = "Aktualisierung der Wetterdaten angefordert."
             elif action == "schedule":
                 self.db.put(
                     settings=settings(body["settings"]),
@@ -486,6 +566,7 @@ def create(path, ingress="172.30.32.2", background=True):
         await asyncio.gather(
             *tasks, *([service.job] if service.job else []), return_exceptions=True
         )
+        await service.weather.stop()
         service.db.conn.close()
         log.info("App beendet.")
 
@@ -495,7 +576,9 @@ def create(path, ingress="172.30.32.2", background=True):
         [
             web.get("/device/v1", service.device_data, allow_head=False),
             web.get("/", static),
-            web.get(r"/{asset:app\.js|style\.css|chart\.js|chart\.css}", static),
+            web.get(r"/{asset:app\.js|style\.css|chart\.js|chart\.css|extras\.js|analysis\.js|weather\.js}", static),
+            web.post("/export.csv", service.export_csv),
+            web.post("/weather/stations", service.stations),
             web.get("/api", service.api),
             web.post("/api", service.api),
             web.get("/health", health),

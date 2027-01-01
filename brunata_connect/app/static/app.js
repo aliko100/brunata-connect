@@ -59,6 +59,7 @@ applyTheme()
 
 let state, poll, pendingRead, writing = false, testing = false
 function updateForecast() {
+  weather.compare(state)
   el('forecast').hidden = el('chartyear')?.value !== String(state.data?.year)
 }
 el('chart').addEventListener('change', updateForecast)
@@ -75,7 +76,13 @@ function navigate(settings, focus) {
   el('settingsNav').setAttribute('aria-current', settings ? 'page' : 'false')
   chart()
   window.scrollTo(0, 0)
-  if (focus) el(focus).focus()
+  if (focus) {
+    const target = el(focus)
+    const panel = target.closest('#settings > details')
+    if (panel) panel.open = true
+    if (target.disabled && panel) panel.querySelector('summary').focus()
+    else target.focus()
+  }
 }
 el('settingsNav').onclick = () => navigate(true)
 el('overviewNav').onclick = () => navigate(false)
@@ -106,19 +113,18 @@ function renderReport(s) {
   if (!d) return
   show('period', month(d.last_month_period))
   show('month', energy(d.last_month))
-  show('monthCost', s.cost_month_eur != null ? 'ca. ' + money(s.cost_month_eur) : 'Letzter Messwert')
+  show('monthCost', s.cost_month_eur != null ? 'ca. ' + money(s.cost_month_eur) : '')
   show('missing', d.last_month_period < s.target ? 'Für ' + month(s.target) + ' fehlt noch der Messwert.' : '')
   const end = month(d.last_month_period).split(' ')[0]
   const shortEnd = new Date(d.last_month_period + '-01T12:00:00').toLocaleDateString('de-DE', {month:'short'})
   const period = end === 'Januar' ? end : 'Jan.–' + shortEnd
   show('year', period + ' ' + d.year)
   show('comparison', 'Zu ' + period + ' ' + (d.year - 1))
-  show('costPeriod', 'Kosten ' + period)
+  show('costPeriod', 'Kosten ' + period + ' ' + d.year)
   el('estimate').hidden = s.cost_ytd_eur == null
   show('total', energy(d.year_to_date))
   show('coverage', d.year_to_date == null ? 'Monatswerte fehlen' : 'Seit Jahresbeginn')
-  const change = d.change_percent
-  show('change', change == null ? '–' : (change > 0 ? '+' : '') + fmt(change) + ' %')
+  show('change', window.heatingAnalysis.yearChange(d) ?? '–')
   show('prior', d.prior_year_same_period == null ? 'Vergleich unvollständig' :
     'Vorjahr ' + energy(d.prior_year_same_period))
   show('cost', money(s.cost_ytd_eur))
@@ -159,7 +165,7 @@ function renderDevice(s) {
     idle:s.last ? 'Starte die Verbindung, um deine Sensoren in Home Assistant einzurichten.' :
       'Nach dem ersten Import kannst du die Sensoren einrichten.',
     connecting:'Verbindung mit Home Assistant läuft …',
-    ready:setup ? 'Wähle deine Sensoren im Tab mit dem Einrichtungsdialog von Home Assistant aus.' :
+    ready:setup ? 'Wechsle zurück zum Einrichtungsdialog von Home Assistant und wähle dort deine Sensoren aus.' :
       'Öffne „Geräte & Dienste“ und wähle bei BRUNATA Connect deine Sensoren aus.',
     connected:'Home Assistant ist verbunden. Über „Konfigurieren“ bei BRUNATA Connect kannst du die Sensoren ändern.',
     error:'Die Verbindung zu Home Assistant ist fehlgeschlagen. Prüfe, ob die Integration installiert ist, und versuche es erneut.'
@@ -185,10 +191,14 @@ function renderSetup(s, prev, action) {
   show('step', sensors ? 'Schritt 2 von 2' : 'Schritt 1 von 2')
   document.querySelector('nav').hidden = wizard
   document.querySelector('main').classList.toggle('wizard', wizard)
-  for (const section of document.querySelectorAll('#settings > .setting, #errorLog')) {
-    section.hidden = wizard && !(stage === 'login' && section.id === 'access' ||
-      sensors && section.id === 'sensors')
+  for (const panel of document.querySelectorAll('#settings > details')) {
+    const current = stage === 'login' && panel.contains(el('access')) ||
+      sensors && panel.contains(el('sensors'))
+    panel.hidden = wizard && !current
+    if (wizard || prev?.setup !== s.setup) panel.open = !!current
   }
+  el('access').hidden = wizard && stage !== 'login'
+  el('sensors').hidden = wizard && !sensors
   show('settingsTitle', {
     login:'Portalzugang einrichten', import:'Verlauf importieren',
     sensors:'Sensoren für Home Assistant', done:'Einstellungen'
@@ -206,7 +216,8 @@ function renderSetup(s, prev, action) {
   if (!prev || prev.setup !== s.setup || ['reset', 'edit', 'setup'].includes(action)) {
     const focus = action === 'edit' ? 'email' : s.blocked && wizard ? 'password' :
       !prev ? null : wizard ? 'settingsTitle' : 'reportTitle'
-    navigate(wizard || (!s.email && !s.data), focus)
+    const partial = !wizard && !s.email && !s.data
+    navigate(wizard || partial, partial ? 'email' : focus)
   }
 }
 
@@ -218,9 +229,10 @@ function passwordPolicy() {
 el('email').oninput = passwordPolicy
 
 function updateButtons() {
-  for (const button of document.querySelectorAll('form button, #discover, #retryImport, #editLogin, #finishSetup, #manual, #history')) {
+  for (const button of document.querySelectorAll('form:not(#csv) button, #discover, #retryImport, #editLogin, #finishSetup, #manual, #history')) {
     button.disabled = !state || state.busy || writing
   }
+  weather.buttons()
   for (const id of ['email', 'password']) el(id).readOnly = state?.setup !== 'done' && writing
   for (const id of ['changeYear','changeMonth','paymentYear']) el(id).disabled = writing
   for (const button of el('changeList').querySelectorAll('button')) button.disabled = writing
@@ -555,6 +567,7 @@ function render(s, action, edited, submitted) {
   show('message', s.setup === 'done' ? alerts.join(' ') : s.blocked ?
     'Anmeldung fehlgeschlagen. Prüfe deinen Benutzernamen und dein Passwort.' : '')
   el('notice').classList.toggle('error', !!(s.sync_error || s.blocked || s.needs_repair))
+  el('manual').classList.toggle('secondary', !!s.blocked)
   el('fixLogin').hidden = s.setup !== 'done' || !(s.blocked || (!s.email && s.data))
   el('retry').hidden = true
   if (action === 'setup' || action === 'reset') feedback('portal', '')
@@ -570,6 +583,8 @@ function render(s, action, edited, submitted) {
     }))
     if (!s.errors.length) show('errors','Keine Fehler')
   }
+  renderExtras(s, action)
+  weather.render(s, action)
   renderReport(s)
   renderDevice(s)
   updateButtons()
@@ -616,7 +631,7 @@ async function request(action, fields = {}, form) {
   writing = !!action
   updateButtons()
   let conflict = false
-  const changed = ['save', 'schedule', 'tariff', 'tariff_change', 'delete'].includes(action)
+  const changed = ['save', 'schedule', 'tariff', 'tariff_change', 'delete', 'notifications'].includes(action)
     ? watchDraft(form) : () => false
   const timeout = setTimeout(() => controller.abort('timeout'), 20000)
   try {
@@ -657,8 +672,8 @@ async function request(action, fields = {}, form) {
       changeExpected = s.tariff_changes[changeDate] ?? null
     }
     render(s, action, edited, reviewed === 'payment' ? fields.month : undefined)
-    if (form && ['save','delete','schedule','tariff','tariff_change'].includes(action)) {
-      const confirmations = {save:'Zugangsdaten gespeichert.'}
+    if (form && ['save','delete','schedule','tariff','tariff_change','notifications'].includes(action)) {
+      const confirmations = {notifications:'Hinweise gespeichert.', save:'Zugangsdaten gespeichert.'}
       const confirmation = confirmations[action] ?? s.message
       const draft = edited ? ' Neuere Änderungen sind noch nicht gespeichert.' : ''
       feedback(form, confirmation + draft)
@@ -683,7 +698,7 @@ async function request(action, fields = {}, form) {
       if (action === 'history' && state.setup === 'import') {
         el('importStatus').focus()
       }
-      const waiting = state?.busy || state?.device_state === 'connecting' ||
+      const waiting = state?.busy || state?.weather?.status === 'pending' || state?.device_state === 'connecting' ||
         (state?.setup === 'sensors' && state.device_state === 'ready')
       if (conflict) request(undefined, {review:action, month:fields.month})
       else poll = setTimeout(() => request(), waiting ? 1200 : 30000)
@@ -717,7 +732,7 @@ function validateFields(formId, messageId, rules) {
   function check(focus) {
     const error = rules.find(rule => rule.invalid())
     const field = form.querySelector('[aria-invalid]')
-    if (field && field.id === error?.id) {
+    if (field && field.id === error?.id && el(messageId).textContent === error.text) {
       if (focus) field.focus()
       return false
     }
@@ -830,4 +845,6 @@ for (const k of ['history','manual','delete','reset']) el(k).onclick = () => {
   if (k === 'reset' && !confirm('Alle lokalen Messwerte, Tarife, Abschläge und Einstellungen endgültig löschen? Externe Sensoren bleiben unverändert.')) return
   request(k, {}, ['delete','reset'].includes(k) ? 'portal' : null)
 }
+const renderExtras = window.installExtras({el, monthNames, monthNumber, feedback, request, validateFields})
+const weather = window.installWeather({el, show, fmt, energy, missingPeriods, displayDate, feedback, request, navigate, updateButtons})
 request()

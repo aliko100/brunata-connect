@@ -8,6 +8,8 @@ from homeassistant.const import Platform
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .notifications import Delivery
+
 DOMAIN = "brunata_connect"
 NAME = "BRUNATA Connect"
 HOSTS = {
@@ -36,14 +38,17 @@ async def async_setup(hass, config):
     return True
 
 
-async def read(hass, token, host, *, dashboard=False):
+async def read(hass, token, host, *, dashboard=False, notices=False):
     if host not in HOSTS.values():
         raise UpdateFailed("Unbekannte App")
+    params = {"view": "dashboard"} if dashboard else {}
+    if notices:
+        params["notices"] = "1"
     try:
         async with async_get_clientsession(hass).get(
             f"http://{host}:8099/device/v1",
             headers={"Authorization": "Bearer " + token},
-            params={"view": "dashboard"} if dashboard else None,
+            params=params or None,
             allow_redirects=False,
             timeout=ClientTimeout(total=8),
         ) as response:
@@ -68,14 +73,19 @@ async def async_setup_entry(hass, entry):
             options={"sensors": entry.options.get("sensors", DEFAULT)},
         )
 
+    delivery = Delivery(hass, entry.entry_id)
+
     async def refresh():
         try:
-            return await read(
+            values = await read(
                 hass, entry.data["token"], entry.data["host"],
                 dashboard="last_month" in entry.options.get("sensors", DEFAULT),
+                notices=True,
             )
         except PermissionError as err:
             raise UpdateFailed("Verbinde die App erneut mit Home Assistant.") from err
+        await delivery.update(values.pop("notices", None))
+        return values
 
     coordinator = DataUpdateCoordinator(
         hass,
@@ -94,3 +104,7 @@ async def async_setup_entry(hass, entry):
 
 async def async_unload_entry(hass, entry):
     return await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
+
+
+async def async_remove_entry(hass, entry):
+    await Delivery(hass, entry.entry_id).remove()

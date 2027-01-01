@@ -25,7 +25,19 @@ CASES = (
     "forced-prior", "long", "long-tariff", "zero-prior", "zero", "no-tariff",
     "payment-due", "payment-zero", "payment-even", "payment-gap", "price-gap",
     "changes", "auth", "sync-error", "busy", "zone", "repair",
+    "weather", "weather-partial",
 )
+
+
+async def sample_stations(_session, month):
+    days = (550, 418, 330, 175, 72, 10, 0, 0, 52, 200, 400, 512)
+    value = days[int(month[-2:]) - 1]
+    if month.startswith("2025"):
+        value = round(value * 1.05, 1)
+    return {
+        "00001": ("Test West", value),
+        "00002": ("Test an der langen Wetterbeobachtungsstation Süd", value + 25),
+    }
 
 
 def sample_rows():
@@ -76,7 +88,7 @@ def fixture(case, clock):
     db.save(rows, clock.replace(day=16).isoformat(), "history")
     if case != "no-tariff":
         db.put(tariff={"price_ct": "12.7", "base_eur": "6.90"})
-    if case in {"dashboard", "comparison", "price-gap"} or case.startswith("payment-"):
+    if case in {"dashboard", "comparison", "price-gap"} or case.startswith(("payment-", "weather")):
         changes = {
             "2026-03": {"price_ct": "13.79", "base_eur": "6.90"},
             "2026-09": {"price_ct": "16.92", "base_eur": "8.90"},
@@ -120,6 +132,16 @@ def fixture(case, clock):
 async def local_app(case):
     clock = NOW.replace(month=1) if case == "full" else NOW
     service = fixture(case, clock)
+    if case.startswith("weather"):
+        months = {}
+        for month in service.db.months(False):
+            name, value = (await sample_stations(None, month))["00001"]
+            months[month] = {"value": value, "due": 4102444800}
+        if case == "weather-partial":
+            months["2026-03"] = {"failed": True, "due": 4102444800}
+        service.db.put(weather={
+            "id": "00001", "name": name, "updated_at": clock.isoformat(), "months": months,
+        })
 
     def simulate_discovery():
         service.discovery.state = "ready"
@@ -129,6 +151,7 @@ async def local_app(case):
         patch("app.server.now", return_value=clock),
         patch("app.server.Connect", return_value=service),
         patch("app.portal.fetch", return_value=sample_rows()),
+        patch("app.weather._download", sample_stations),
         patch.object(service.discovery, "start", simulate_discovery),
         patch.object(service.discovery, "withdraw", return_value=None),
     ):

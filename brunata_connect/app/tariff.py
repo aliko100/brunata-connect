@@ -79,23 +79,8 @@ def _euros(value):
     return str(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
-def billing_status(db, data):
-    """Ingress-only details and estimates through the last measured month."""
-    tariff = db.get("tariff")
-    changes = db.get("tariff_changes", {})
-    payments = db.get("payments", {})
-    result = dict(
-        tariff=tariff, tariff_changes=changes, payments=payments,
-        cost_month_eur=None, cost_ytd_eur=None, billing=None,
-    )
-    if not data:
-        return result
-
-    last = data["last_month_period"]
-    months = [f"{last[:4]}-{i:02}" for i in range(1, int(last[-2:]) + 1)]
-    actual = db.months(False)  # Keep the original decimal precision.
-    missing_readings = [m for m in months if m not in actual]
-    missing_payments = [m for m in months if m not in payments]
+def period_costs(months, actual, tariff, changes):
+    """Estimate a chronological period and round the total only once."""
     missing_tariffs = []
     costs = {}
     previous = max((m for m in changes if m < months[0]), default=None)
@@ -115,10 +100,29 @@ def billing_status(db, data):
                     + Decimal(active["base_eur"])
                 )
 
-        if last in costs:
-            result["cost_month_eur"] = _euros(costs[last])
-        if not missing_tariffs and not missing_readings:
-            result["cost_ytd_eur"] = _euros(sum(costs.values()))
+        total = _euros(sum(costs.values())) if len(costs) == len(months) else None
+        return {key: _euros(v) for key, v in costs.items()}, missing_tariffs, total
+
+
+def billing_status(db, data):
+    """Ingress-only details and estimates through the last measured month."""
+    tariff = db.get("tariff")
+    changes = db.get("tariff_changes", {})
+    payments = db.get("payments", {})
+    result = dict(
+        tariff=tariff, tariff_changes=changes, payments=payments,
+        cost_month_eur=None, cost_ytd_eur=None, billing=None,
+    )
+    if not data:
+        return result
+
+    last = data["last_month_period"]
+    months = [f"{last[:4]}-{i:02}" for i in range(1, int(last[-2:]) + 1)]
+    actual = db.months(False)  # Keep the original decimal precision.
+    missing_readings = [m for m in months if m not in actual]
+    missing_payments = [m for m in months if m not in payments]
+    costs, missing_tariffs, result["cost_ytd_eur"] = period_costs(months, actual, tariff, changes)
+    result["cost_month_eur"] = costs.get(last)
     paid = balance = None
     if not missing_payments:
         paid = sum(Decimal(payments[m]) for m in months)

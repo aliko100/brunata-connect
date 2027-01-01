@@ -67,6 +67,7 @@ def load_component():
             "aiohasupervisor",
             "homeassistant",
             "homeassistant.core",
+            "homeassistant.exceptions",
             "homeassistant.const",
             "homeassistant.helpers",
             "homeassistant.data_entry_flow",
@@ -439,6 +440,7 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
         hass.config_entries.async_forward_entry_setups = AsyncMock()
         component.DataUpdateCoordinator.return_value.async_config_entry_first_refresh = AsyncMock()
         entry = SimpleNamespace(
+            entry_id="test",
             data={"host": HOST, "token": "b" * 32},
             options={"sensors": ["sync_at"], "token": TOKEN},
         )

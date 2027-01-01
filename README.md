@@ -6,9 +6,13 @@ Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung
 
 **[BRUNATA Connect im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&repository=brunata-connect&category=integration)**
 
-Dieses Quellpaket hat den Stand **0.5.1**. Der Marketplace zeigt die für das Repository veröffentlichte Version.
+Dieses Quellpaket hat den Stand **0.9.0**. Der Marketplace zeigt die für das Repository veröffentlichte Version.
 
-Installiere die Integration und bestätige die Einrichtung der App. Melde dich im neuen Tab mit deinem BRUNATA-Zugang an. Nach dem Import wählst du im ersten Tab deine Sensoren aus. Für die Karte muss **Heizverbrauch im letzten Abrechnungsmonat** aktiv sein. Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar.
+Installiere die Integration und bestätige die Einrichtung der App. Melde dich im neuen Tab mit deinem BRUNATA-Zugang an. Nach dem Import wählst du im ersten Tab deine Sensoren aus. Für die Karte muss **Heizverbrauch im letzten Abrechnungsmonat** aktiv sein. Wer diesen Sensor lesen darf, kann auch Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge, die Differenz und bei aktivierter Wetterbereinigung die Gradtage abrufen.
+
+- Die Karte bietet im visuellen Editor die Startansichten **Monate**, **Summe** und **Wetter**. Bestehende Karten starten weiterhin mit dem Monatsvergleich.
+- In der App kannst du [Hinweise in Home Assistant](brunata_connect/DOCS.md#benachrichtigungen) aktivieren und [Monate als CSV exportieren](brunata_connect/DOCS.md#monatswerte-als-csv-exportieren). Kosten und Zahlungen kommen nur auf Wunsch in die Datei.
+- Für den [Wettervergleich](brunata_connect/DOCS.md#wetterbereinigung) wählst du eine DWD-Station. Das ist freiwillig. Die App berechnet die Schätzung lokal. Sie hat keinen Einfluss auf Kosten oder Sensorwerte.
 
 **Beim Umstieg von 0.2.x** endet die MQTT-Ausgabe. [Bisherige Sensoren und Automationen prüfen](brunata_connect/DOCS.md#umstieg-von-02x).
 
@@ -27,6 +31,10 @@ Installiere die Integration und bestätige die Einrichtung der App. Melde dich i
 | app/monthly.py | Prüfung von Abrechnungszeitraum, Einheit, Messwerten und Prognosemerkmalen |
 | app/model.py | Kalenderlogik, SQLite, Lückenerkennung und Jahresvergleich |
 | app/tariff.py | Tarife nach Gültigkeitsmonat, Abschläge und centgenaue Rundung der Schätzungen |
+| app/export.py | Geschützter CSV-Download für einen gewählten Bereich von bis zu 120 Monaten |
+| app/notifications.py | Ereignisse für neue Messungen und anhaltende Abrufstörungen |
+| app/weather.py | DWD-Monatsdateien, Stationswahl und lokaler Bestand für maximal fünf Jahre |
+| app/static/analysis.js | Gemeinsame Vergleichsrechnung von App und Lovelace-Karte |
 | app/server.py | Ingress, Eingabeprüfung, Zeitplan, Sperre für parallele Aufträge und Fehlerbehandlung |
 | app/discovery.py | Verbindung über die Geräteerkennung des Supervisors mit separatem Leseschlüssel |
 | app/static | Deutsche Ingress-Oberfläche, Darstellung und interaktiver Monatsvergleich |
@@ -42,12 +50,12 @@ Voraussetzungen sind Home Assistant OS mit Supervisor, Administratorzugriff, ein
 
 Falls der Direktlink nicht funktioniert, füge unter **Einstellungen → Marketplace** die Adresse `https://github.com/aliko100/brunata-connect` als benutzerdefiniertes Repository hinzu. Wähle **Integration**. Die Einrichtung übernimmt nach deiner Bestätigung auch die App-Installation. [Vollständige Anleitung](brunata_connect/DOCS.md)
 
-**Schon eingerichtet?** Ein Update von 0.5.0 braucht keine neue Einrichtung. Aktualisiere auch die Integration, wenn du noch eine ältere Version verwendest. [Hinweise zum Update](brunata_connect/DOCS.md#vorhandene-installationen)
+**Schon eingerichtet?** Von 0.5.1 aus kannst du nach einer Sicherung direkt auf 0.9.0 aktualisieren. Für alle Funktionen brauchst du die neue App und die neue Integration. [Hinweise zum Update](brunata_connect/DOCS.md#vorhandene-installationen)
 
 ## Entwicklung
 
 Die [Prüfanleitung](TESTS.md) beschreibt die Python-Tests, den lokalen Starttest und die Interaktionstests in `qa/`. Nach Änderungen an Kartencode, gemeinsamen Farben oder Diagramm im Projektstamm `python dashboard/build.py` ausführen. Die CI prüft die ausgelieferte Datei auf Übereinstimmung. Das App-Image enthält die Python-Anwendung und ihre statischen Dateien. Node.js und die Testpakete gehören ausschließlich zur Entwicklung.
 
-Bei Änderungen die Version in config.yaml erhöhen und CHANGELOG.md ergänzen. Das Repository und der App-Slug sollten stabil bleiben. Der Workflow baut und prüft beide Plattformen, ohne Pakete zu veröffentlichen.
+Für jede neue Version `brunata_connect/config.yaml`, `brunata_connect/app/__init__.py`, `custom_components/brunata_connect/manifest.json` und `brunata_connect/CHANGELOG.md` gemeinsam aktualisieren. Das Repository und der App-Slug sollten stabil bleiben. Der Workflow baut und prüft beide Plattformen, ohne Pakete zu veröffentlichen.
 
 Grundlagen sind die offiziellen Anleitungen für [App-Repositories](https://contributors.home-assistant.io/apps/guides/repository/), [Konfiguration](https://contributors.home-assistant.io/apps/reference/configuration/), [Ingress](https://contributors.home-assistant.io/apps/guides/ingress/), [Supervisor-Kommunikation](https://contributors.home-assistant.io/apps/guides/communication/) und [Geräteerkennung](https://contributors.home-assistant.io/apps/supervisor-api/services/#discovery).

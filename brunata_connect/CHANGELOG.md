@@ -1,5 +1,29 @@
 # Änderungen
 
+## 0.9.0 – Einrichtung und Bedienung
+
+- Die Einrichtung führt von der Anmeldung direkt zurück zur Sensorauswahl in Home Assistant. Wenn nach einer Unterbrechung der Zugang fehlt, öffnet sich das passende Formular.
+- Die Einstellungen sind nach Aufgaben gruppiert. Du kannst direkt aus dem Bericht Abschläge ändern, den Tarif bearbeiten oder die Wetterstation wählen.
+- Der Bericht trennt den letzten Messmonat vom Zeitpunkt des letzten Abrufs. Er zeigt fehlende Monate vor der Kostenübersicht und bietet bei einer gesperrten Anmeldung zuerst die Korrektur des Zugangs an.
+- App, Diagramm und Karte runden Prozentwerte einheitlich. Selbst bei Änderungen, die auf 0 % gerundet würden, bleibt die Richtung erkennbar.
+- Wenn du in zwei Tabs unterschiedliche Hinweise einstellst, bleiben beide Änderungen erhalten.
+- Aktualisiere für alle Funktionen App und Integration gemeinsam. Ein direktes Update von 0.5.1 ist vorgesehen. Benachrichtigungen und Wetterbereinigung bleiben aus, bis du sie einschaltest.
+
+## 0.8.0 – Lovelace-Karte
+
+- Im Karteneditor kannst du zwischen Monaten, Summen und Wetter als Startansicht wählen. Prognosen und Einsparhinweise lassen sich getrennt einstellen.
+- Kartenleser mit Zugriff auf den Monatsverbrauch erhalten bei eingeschalteter Wetterbereinigung die Gradtage. Sie können Rückschlüsse auf die Region zulassen. Stationsname und Kennung bleiben in der App.
+
+## 0.7.0 – Wetter und Verbrauchstrend
+
+- Der Bericht vergleicht dieselben gemessenen Monate zweier Jahre. Die optionale Wetterbereinigung bezieht die Heizenergie auf das Wetter des Vergleichsjahres. Messwerte und Kosten bleiben unverändert.
+- Wähle auf Wunsch unter **Einstellungen** eine Wetterstation. Die App liest [monatliche Gradtage des DWD CDC](https://opendata.dwd.de/climate_environment/CDC/derived_germany/techn/monthly/heating_degreedays/hdd_3807/recent/) und wertet sie lokal aus. Vorläufige Daten unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## 0.6.0 – Benachrichtigungen und CSV
+
+- Unter **Einstellungen → Benachrichtigungen** wählst du Hinweise in der Home-Assistant-Glocke für neue Messwerte oder anhaltende Abruffehler. Beide sind zunächst aus. Die Hinweise enthalten keine Messwerte oder Zahlungen.
+- Im Verbrauchsbericht kannst du bis zu 120 Monate als CSV herunterladen. Monat, Datenstatus und kWh bleiben getrennt. Geschätzte Kosten und einzelne Abschläge kommen nur auf Wunsch hinzu.
+
 ## 0.5.1 – Direkter Abruf der Heizmonate
 
 - Die App meldet sich über HTTPS am Kölner Portal an und liest die Heizmonate direkt aus. Das App-Image benötigt keinen Browser mehr.

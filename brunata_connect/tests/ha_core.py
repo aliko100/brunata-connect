@@ -232,6 +232,36 @@ async def exercise(hass, app, discovery, stack, guided):
     assert "monthly_kwh" not in before["last_month"].attributes
     coordinator = entry.runtime_data
     report = coordinator.data["dashboard"]
+    climate = {
+        "method": "VDI 3807 20/15", "source": "DWD CDC", "status": "ok",
+        "monthly_degree_days": {"2026-01": 300}, "updated_at": "2026-03-16T08:00:00+00:00",
+    }
+    coordinator.data["dashboard"] = {
+        **report, "weather": {
+            **climate, "station_id": "00001", "station_name": "West",
+            "monthly_degree_days": {"2026-01": 300, "2024-12": 400},
+        },
+    }
+    request_dashboard()
+    assert connection.send_result.call_args.args[1]["weather"] == climate
+    for status in ("unavailable", "pending", "ok", "partial"):
+        for stamp in (None, climate["updated_at"]):
+            weather = {**climate, "status": status, "updated_at": stamp}
+            coordinator.data["dashboard"] = {**report, "weather": weather}
+            request_dashboard()
+            projected = connection.send_result.call_args.args[1]["weather"]
+            if status == "unavailable" or stamp is None:
+                assert projected["monthly_degree_days"] == {}
+                assert projected["status"] == ("pending" if status == "pending" else "unavailable")
+            else:
+                assert projected == weather
+    for invalid in (
+        {"monthly_degree_days": {"2026-01": True}}, {"monthly_degree_days": {"2026-01": -1}},
+        {"source": "sensitive"}, {"updated_at": "private"}, {"status": []},
+    ):
+        coordinator.data["dashboard"] = {**report, "weather": {**climate, **invalid}}
+        request_dashboard()
+        assert connection.send_result.call_args.args[1]["weather"] is None
     # The card must handle a previous 0.4 app and project only billing totals.
     coordinator.data["dashboard"] = {k:v for k,v in report.items() if k != "billing"}
     request_dashboard()

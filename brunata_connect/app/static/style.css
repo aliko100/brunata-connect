@@ -115,7 +115,7 @@ button {
   padding:var(--space-2) var(--space-4);
 }
 button svg {vertical-align:middle; margin-inline-end:var(--space-1)}
-button:disabled {opacity:.55; cursor:default}
+button:disabled,button[aria-disabled=true] {opacity:.55; cursor:default}
 .secondary {color:var(--accent); background:var(--surface); border-color:var(--control-border)}
 nav button,.link,.danger {background:none; color:var(--muted); border:0; border-radius:var(--radius-flat); padding:0}
 nav button {min-height:64px; border-block:3px solid transparent}
@@ -276,4 +276,34 @@ summary {min-height:44px; padding-block:var(--space-3)}
 }
 @media (max-width:18rem) {
   #paymentFields {grid-template-columns:minmax(0,1fr)}
+}
+
+#exportPanel {border-top:var(--divider); padding-block:var(--space-2)}
+#exportPanel summary {color:var(--accent)}
+#csv {padding-block:var(--space-2) var(--space-4); max-width:48rem}
+.check input {flex:none}
+select[aria-invalid=true] {border:2px solid var(--danger)}
+
+#analysis {border-top:var(--divider); padding-block:var(--space-5)}
+#analysis h3 {font-size:var(--text-base); margin-block:var(--space-4) var(--space-1)}
+#weatherTrend,#weatherTotal,#stationStatus,#savingHint {color:var(--text)}
+#weatherTotal,#weatherRows p {white-space:pre-line}
+#weatherTrend {font-weight:var(--weight-action)}
+#weatherDetails summary {color:var(--accent)}
+#weatherRows p {padding-block:var(--space-2); border-top:var(--divider); color:var(--text)}
+#stationPicker {display:grid; gap:var(--space-3); width:100%; grid-template-columns:minmax(0,1fr); justify-items:start}
+
+#settings > h2 {margin-block:var(--space-5) var(--space-2)}
+#settings > details {border-top:var(--divider); padding:0}
+#settings > details > summary {font-size:var(--text-base); color:var(--text)}
+#settings > details[open] > summary {color:var(--accent)}
+#settings .setting {border-top:0; padding-top:var(--space-2)}
+#settings .setting + .setting {border-top:var(--divider); padding-top:var(--space-4)}
+.setting h3 {margin:0 0 var(--space-1); font-size:var(--text-base)}
+#errors {padding-bottom:var(--space-4)}
+.wizard #settings > h2,.wizard #settings > details > summary {display:none}
+.wizard #settings > details {border:0}
+.wizard #settings .setting {padding:0}
+@media (hover:hover) {
+  #settings > details > summary:hover {color:var(--accent); text-decoration:underline}
 }

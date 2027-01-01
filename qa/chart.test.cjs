@@ -13,6 +13,7 @@ const actual = {
 function chart(t, readings = actual, forecast = {}) {
   const { window } = new JSDOM('<input><main></main>', { runScripts: 'outside-only' })
   t.after(() => window.close())
+  window.eval(readFileSync(join(__dirname, '../brunata_connect/app/static/analysis.js'), 'utf8'))
   window.eval(source)
   const host = window.document.querySelector('main').attachShadow({ mode: 'open' })
   const container = window.document.createElement('section')

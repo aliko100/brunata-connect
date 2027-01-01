@@ -27,8 +27,7 @@ jobs:
         with:
           node-version: "26"
       - run: npm ci --ignore-scripts
-      - run: node --check ../brunata_connect/app/static/app.js
-      - run: node --check ../brunata_connect/app/static/chart.js
+      - run: for file in ../brunata_connect/app/static/*.js; do node --check "$file" || exit 1; done
       - run: node --check ../custom_components/brunata_connect/www/brunata-connect-card.js
       - run: node --test *.test.cjs
   container:

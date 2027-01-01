@@ -16,6 +16,7 @@ from aiohttp import (
 )
 from yarl import URL
 
+from . import __version__
 from .monthly import FormatError
 from .monthly_client import MAX_PAGE_BYTES
 from .monthly_http import AuthError
@@ -259,7 +260,7 @@ async def resident_session(
         cookie_jar=CookieJar(quote_cookie=False),
         trust_env=False,
         timeout=ClientTimeout(total=15),
-        headers={"User-Agent": "BRUNATA-Connect/0.5.1"},
+        headers={"User-Agent": f"BRUNATA-Connect/{__version__}"},
     ) as client:
         csrf, state = await _preflight(client)
         if credentials is None:

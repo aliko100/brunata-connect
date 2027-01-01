@@ -51,13 +51,14 @@
     return key
   }
 
-  function comparison(report, legend, rows, year, base) {
+  function comparison(report, legend, rows, year, base, status) {
     if (!base) {
       legend.append(keyItem('actual', year))
       report.textContent = 'Messwerte liegen nur für ' + year + ' vor.'
       return
     }
-    const common = rows.filter(row => row.current.kind === 'actual' && row.previous.kind === 'actual')
+    const {months, current:total, prior:basis, change} = heatingAnalysis(status, year, base).measured
+    const common = months.map(month => rows[month - 1])
     if (!common.length) {
       legend.append(keyItem('actual', year), keyItem('prior', base))
       report.textContent = 'Keine gemeinsamen Monate mit Messwerten.'
@@ -71,8 +72,6 @@
       const last = common[i]
       ranges.push(first.name.slice(0, 3) + (first === last ? '' : '–' + last.name.slice(0, 3)))
     }
-    const total = common.reduce((sum, row) => sum + row.current.value, 0)
-    const basis = common.reduce((sum, row) => sum + row.previous.value, 0)
     const coverage = element('div', '', 'Messwerte in beiden Jahren · ' + common.length + ' von 12 Monaten · ')
     ranges.forEach((range, index) => {
       if (index) coverage.append(', ')
@@ -84,10 +83,8 @@
     if (basis === 0) {
       values.append('Keine prozentuale Änderung berechenbar bei 0 kWh im Vergleichsjahr.')
     } else {
-      const change = 100 * (total / basis - 1)
-      const delta = change.toLocaleString('de-DE', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
       const difference = element('span')
-      difference.append(element('strong', '', delta + ' %'), ' gegenüber ' + base)
+      difference.append(element('strong', '', heatingAnalysis.formatChange(change)), ' gegenüber ' + base)
       values.append(difference)
     }
     report.replaceChildren(coverage, values)
@@ -207,7 +204,7 @@
       const report = find('.chart-comparison')
       const legend = find('.chart-legend')
       legend.replaceChildren()
-      comparison(report, legend, rows, y, prior)
+      comparison(report, legend, rows, y, prior, status)
       if (readings.some(item => item.kind === 'forecast')) legend.append(keyItem('forecast', 'Prognose'))
       if (readings.some(item => item.value === 0)) legend.append(keyItem('zero', '0 kWh'))
       if (readings.some(item => item.kind === 'missing')) legend.append(keyItem('missing', 'Fehlt'))
@@ -259,7 +256,7 @@
     }
     return data => {
       const actual = data.data?.monthly_kwh ?? {}
-      const updated = JSON.stringify([data.target, actual, data.forecast_kwh])
+      const updated = JSON.stringify([data.target, actual, data.forecast_kwh, data.data?.change_percent])
       if (updated === signature) return
       signature = updated
       status = data

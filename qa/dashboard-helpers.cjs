@@ -72,11 +72,11 @@ function dashboard(t, { isolated = false } = {}) {
   const pending = []
   window.fetch = (url, options) => new Promise(resolve => pending.push({ url, options, resolve }))
   // Take a request separately from its reply to exercise stale responses and concurrent edits.
-  function take(expected = null) {
+  function take(expected = null, path = 'api') {
     const call = pending.shift()
     assert.ok(call, 'Expected request for ' + (expected?.action ?? 'status'))
     const { url, options, resolve } = call
-    assert.equal(new URL(url, document.baseURI).href, document.baseURI + 'api')
+    assert.equal(new URL(url, document.baseURI).href, document.baseURI + path)
     assert.equal(options.method ?? 'GET', expected ? 'POST' : 'GET')
     if (expected) {
       assert.equal(options.headers['X-CSRF'], state.csrf)
@@ -86,9 +86,9 @@ function dashboard(t, { isolated = false } = {}) {
       signal: options.signal,
       async reply(patch = {}, status = 200) {
         const ok = status === 200
-        if (ok && !options.signal.aborted) state = { ...state, ...patch }
+        if (path === 'api' && ok && !options.signal.aborted) state = { ...state, ...patch }
         const payload = ok ? structuredClone({ ...state, ...patch }) : undefined
-        resolve({ ok, status, json: async () => payload, text: async () => patch })
+        resolve({ ok, status, blob: async () => patch, json: async () => payload, text: async () => patch })
         await setImmediate()
       },
     }
@@ -102,4 +102,27 @@ function dashboard(t, { isolated = false } = {}) {
   return { window, document, el, edit, text, poll, take, get state() { return state } }
 }
 
-module.exports = { dashboard, login, settings }
+const comparisons = [
+  [201, 160, 25.63, '+25,63 %', '25,63 % mehr'],
+  [119, 160, -25.63, '-25,63 %', '25,63 % weniger'],
+  [44.73, 2.24, 1896.88, '+1.896,88 %', '1.896,88 % mehr'],
+  [100.005, 100, 0.01, '+0,01 %', '0,01 % mehr'],
+  [99.995, 100, -0.01, '-0,01 %', '0,01 % weniger'],
+  [100.001, 100, 0, 'unter 0,01 % mehr', 'unter 0,01 % mehr'],
+  [99.999, 100, 0, 'unter 0,01 % weniger', 'unter 0,01 % weniger'],
+  [100, 100, 0, '0 %', null],
+].map(([value, prior, change_percent, label, trend]) => ({
+  label, trend, data: {
+    year:2026, last_month_period:'2026-01', last_month:value,
+    year_to_date:value, prior_year_same_period:prior, change_percent,
+    monthly_kwh:{'2025-01':prior,'2026-01':value}
+  }
+}))
+
+const twoMonths = {
+  year:2026, last_month_period:'2026-02', last_month:0.01,
+  year_to_date:44.73, prior_year_same_period:2.24, change_percent:1896.88,
+  monthly_kwh:{'2025-01':2.23, '2025-02':0.01, '2026-01':44.72, '2026-02':0.01}
+}
+
+module.exports = { comparisons, dashboard, login, settings, twoMonths }

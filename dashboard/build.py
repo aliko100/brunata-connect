@@ -34,6 +34,7 @@ def build():
     if "`" in styles or "${" in styles:
         raise ValueError("Unexpected template expression in CSS.")
     chart = (STATIC / "chart.js").read_text()
+    analysis = (STATIC / "analysis.js").read_text()
     return (
         "// Generated with python dashboard/build.py. Edit dashboard/ and app/static/ instead.\n"
         "const styles = String.raw`" + styles + "`\n\n"
@@ -41,6 +42,9 @@ def build():
         "const drawChart = ((window) => {\n"
         + chart
         + "return window.renderConsumptionChart\n})({})\n\n"
+        + "const heatingAnalysis = ((window) => {\n"
+        + analysis
+        + "return window.heatingAnalysis\n})({})\n\n"
         + (HERE / "card.js").read_text()
     )
 

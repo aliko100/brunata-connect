@@ -16,10 +16,12 @@ Die Integration legt ein Gerät mit den ausgewählten Sensoren an. Die App über
 
 ## Vorhandene Installationen
 
-- **0.5.0 ist bereits eingerichtet.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme) und aktualisiere die App auf **0.5.1**. Die App verwendet deine bisherigen Zugangsdaten, den Zeitplan und die lokale Datenbank weiter. Gerät, Sensorauswahl, Tarife und Abschläge bleiben bestehen. Prüfe nach **Jetzt abrufen** den letzten Abrechnungsmonat und die Jahressumme. Wenn du noch eine ältere Integration verwendest, aktualisiere sie im Marketplace und starte Home Assistant neu. Die Karte braucht mindestens die Integration 0.4.0, die Abschlagsanzeige mindestens 0.5.0.
+**Von 0.5.1 direkt auf 0.9.0.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme), die Home Assistant und die App enthält. Sobald die Version veröffentlicht ist, aktualisiere die App unter **Einstellungen → Apps** und die Integration im **Marketplace**. Starte Home Assistant anschließend neu und lade dein Dashboard neu. Du kannst Zugang, Zeitplan, Sensoren und bisherige Karten weiterverwenden. Zwischenversionen musst du nicht einzeln installieren.
 
-- **0.3.x oder 0.4.0 ist bereits eingerichtet.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme). Aktualisiere die App unter **Einstellungen → Apps** und die Integration im Marketplace auf **0.5.1**. Starte Home Assistant nach dem Update der Integration neu. Bestehende Geräte und die Sensorauswahl bleiben erhalten. Die App muss nicht gelöscht werden.
-- **Nur die App ist vorhanden.** Aktualisiere sie auf 0.5.1 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
+Vergleiche danach den letzten Messmonat und die Jahressumme in App und Dashboard. Prüfe deine Tarife und gezahlten Abschläge. Benachrichtigungen und Wetterbereinigung sind beim ersten Update ausgeschaltet.
+
+- **0.3.x bis 0.5.0 ist bereits eingerichtet.** Sichere die vorhandene Installation und aktualisiere ebenfalls beide Teile. Die App muss nicht gelöscht werden.
+- **Nur die App ist vorhanden.** Aktualisiere sie auf 0.9.0 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
 - **Ältere Version mit MQTT.** Beachte vor dem Wechsel den [Hinweis zum Umstieg](#umstieg-von-02x).
 
 Zum Ändern der Sensorauswahl öffne **Einstellungen → Geräte & Dienste → BRUNATA Connect → Konfigurieren**. Abgewählte Sensoren werden aus dem Gerät entfernt. Prüfe vor dem Abwählen, ob eine Automation oder ein Dashboard den Sensor nutzt.
@@ -59,13 +61,14 @@ Die Integration liest die App einmal pro Minute über das interne Netz. Dadurch 
 
 ## Lovelace-Karte
 
-1. Aktualisiere App und Integration auf **0.5.1**, starte Home Assistant neu und lade das Dashboard neu. Unter **Geräte & Dienste → BRUNATA Connect → Konfigurieren** muss **Heizverbrauch im letzten Abrechnungsmonat** ausgewählt sein.
+1. Aktualisiere App und Integration auf **0.9.0**, starte Home Assistant neu und lade das Dashboard neu. Unter **Geräte & Dienste → BRUNATA Connect → Konfigurieren** muss **Heizverbrauch im letzten Abrechnungsmonat** ausgewählt sein.
 2. Öffne dein gewünschtes Dashboard. Wähle **Dashboard bearbeiten → Karte hinzufügen → Nach Karte** und suche nach **BRUNATA Connect**.
-3. Passe bei Bedarf den Titel an. Für eine kompakte Ansicht kannst du **Monatsvergleich anzeigen** oder **Kosten und Abschläge anzeigen** ausschalten. Wähle **Speichern → Fertig**.
+3. Wähle als **Startansicht im Vergleich** entweder **Monate**, **Summe** oder **Wetter**. Im Dashboard kannst du zwischen diesen Ansichten wechseln. Die Wetteransicht benötigt eine [ausgewählte Station](#wetterbereinigung).
+4. Passe bei Bedarf den Titel an. Du kannst Vergleich, Kosten und Abschläge, Prognosen und den Einsparhinweis getrennt ein- oder ausblenden. Wähle **Speichern → Fertig**. Die Voreinstellung für bestehende Karten ist der Monatsvergleich mit Prognosen und ohne Einsparhinweis.
 
 Die Integration liefert die Karte mit. Du brauchst weder eine zusätzliche Ressource noch YAML. Die Karte erscheint erst, wenn du sie deinem Dashboard hinzufügst. Wenn sie nach einem Update fehlt, prüfe die Version der Integration und lade die Seite vollständig neu.
 
-**Wer sieht die Daten?** Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar. Die Karte erhält keine einzelnen Buchungen und keine Arbeitspreise oder Grundpreise. Das Ausblenden von Kosten und Abschlägen ändert die Zugriffsrechte nicht. Die Karte wird ohne Leserecht, bei deaktiviertem Monatssensor oder nach dessen Abwahl gesperrt. Die anderen Sensoren kannst du unabhängig von der Karte auswählen.
+**Wer sieht die Daten?** Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar. Bei eingeschalteter Wetterbereinigung gilt das auch für die monatlichen Gradtage. Sie können Rückschlüsse auf die Region zulassen. Die Karte erhält weder Stationsname und Kennung noch einzelne Zahlungen oder Tarifpreise. Das Ausblenden in der Karte ändert die Zugriffsrechte nicht. Die Karte wird ohne Leserecht, bei deaktiviertem Monatssensor oder nach dessen Abwahl gesperrt. Die anderen Sensoren kannst du unabhängig von der Karte auswählen.
 
 Die Karte zeigt einen früheren Messstand auch bei fehlgeschlagenem Portalabruf mit einem Hinweis an. Sie liest lokal aus Home Assistant und löst keine Portalabfrage aus. Nach einer Änderung in der App können bis zu zwei Minuten vergehen, bis sich Integration und Karte aktualisiert haben.
 
@@ -75,7 +78,9 @@ Oben steht der jüngste abgeschlossene Monat mit Messwert. Fehlt der direkte Vor
 
 Im **Monatsvergleich** wählst du **Jahr** und **Vergleichsjahr** unabhängig voneinander. Wählst du das bereits auf der anderen Seite angezeigte Jahr, tauschen beide Plätze. Die Diagrammsummen berücksichtigen nur Monate mit Messwerten in beiden Jahren. Der angegebene Zeitraum zeigt auch Lücken. Bei 0 kWh in der Vergleichssumme entfällt die Prozentangabe. Bei nur einem Messjahr entfallen die beiden Auswahllisten.
 
-Die Jahreswahl gilt für Diagramm und Tabelle. Die Kennzahlen oben bleiben beim neuesten Stand. Beide Jahre verwenden dieselbe kWh-Skala ab null.
+Die Jahreswahl gilt für Diagramm, Tabelle, Vergleichssumme und Wettervergleich. Die Kennzahlen oben bleiben beim neuesten Stand. Beide Jahre verwenden dieselbe kWh-Skala ab null.
+
+Der Sensor für die prozentuale Änderung rundet auf zwei Nachkommastellen. Bei einem sehr kleinen Unterschied kann er deshalb 0 % melden. Die App und die Karte zeigen dann „unter 0,01 % mehr“ oder „unter 0,01 % weniger“. Bei exakt gleichen Werten gibt es keine Änderung.
 
 Mit **Tab** erreichst du den gewählten Monat. Die Pfeiltasten links und rechts wechseln den Monat. **Pos1** und **Ende** springen zum Januar und Dezember. Mit **Escape** blendest du die Details aus. Beim Zeigen mit der Maus siehst du eine Vorschau. Klicke oder tippe, um den Monat auszuwählen. Auf kleinen Bildschirmen kannst du auch die beiden Pfeile neben den Werten nutzen.
 
@@ -89,11 +94,38 @@ Mit **Tab** erreichst du den gewählten Monat. Die Pfeiltasten links und rechts 
 
 Die aufklappbare Tabelle enthält die Zahlen und Zustände auch als Text. Für eine Jahresprognose müssen bis zum letzten Messmonat und für alle weiteren Monate des noch offenen Messjahrs Messungen oder Prognosen vorliegen. Die App zeigt sie unter der Grafik für das jüngste Messjahr an. Auf der Karte gehört sie zu den aktuellen Kennzahlen über der Grafik.
 
+### Wetterbereinigung
+
+Unter **Einstellungen → Wetterstation** kannst du den Heizverbrauch zweier Jahre bei vergleichbarem Wetter schätzen. Wähle **Stationen laden**, suche nach Name oder Kennung und bestätige mit **Station speichern**. Wähle eine Station, die zu Lage und Höhe deiner Wohnung passt. Ohne diese Auswahl erfolgt kein automatischer Wetterabruf.
+
+Die App lädt [Monatsdateien des Deutschen Wetterdienstes](https://opendata.dwd.de/climate_environment/CDC/derived_germany/techn/monthly/heating_degreedays/hdd_3807/recent/). Bereits beim Laden der Stationsliste sieht der DWD die öffentliche IP-Adresse und die angefragten Monate. Die Auswahl erfolgt lokal. Die App sendet dem Dienst weder deine Wohnadresse oder Station noch Portalzugang oder Verbrauch.
+
+Für den Vergleich müssen für beide Jahre je Monat zwei Messwerte und zwei Wetterwerte vorliegen. Die App lässt Monate mit weniger als 100 Kelvin-Tagen auf einer der beiden Seiten aus, weil kleine Werte das Ergebnis stark verzerren können. Diese Grenze ist eine Entscheidung von BRUNATA Connect. Unter **Monate und Berechnung** siehst du die verwendeten Monate, fehlende Werte und zu milde Monate.
+
+Pro Monat multipliziert die App den gemessenen Verbrauch mit den Gradtagen des Vergleichsjahres und teilt durch die Gradtage des gewählten Jahres. Aus 600 kWh bei 600 Kelvin-Tagen werden bei 400 Kelvin-Tagen rechnerisch 400 kWh. Gegenüber 500 kWh im Vergleichsjahr wären das 20 % weniger, obwohl der gemessene Verbrauch 20 % höher lag. Alle drei Summen beziehen sich auf dieselben Monate. Bei 0 kWh als Vergleichsbasis steht die Differenz in kWh. Die Schätzung ändert weder Sensoren noch Kosten. Ein Hinweis auf einen Monat mit Mehrverbrauch erklärt keine Ursache.
+
+Die App prüft höchstens 60 abgeschlossene Monate mit tatsächlichen Messungen. Bei fehlenden Daten versucht sie es nach einem Tag erneut, bei vorhandenen nach 30 Tagen. Dieser Abruf läuft unabhängig vom Portalzeitplan. Beim Wechsel der Station verwirft die App die bisherigen Wetterdaten. **Wetterbereinigung ausschalten** beendet die Abrufe und löscht den lokalen Wetterbestand.
+
+Quelle der Gradtage ist das [DWD Climate Data Center](https://opendata.dwd.de/climate_environment/CDC/derived_germany/techn/monthly/heating_degreedays/hdd_3807/recent/BESCHREIBUNG_derivgermany_techn_monthly_heating_degreedays_hdd_3807_recent_de.pdf), VDI 3807, 20/15 °C. Die Daten sind vorläufig und stehen gemäß [DWD-Nutzungsbedingungen](https://opendata.dwd.de/climate_environment/CDC/Nutzungsbedingungen_German.pdf) unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). BRUNATA Connect filtert nach Station und berechnet den Vergleich.
+
+### Monatswerte als CSV exportieren
+
+Öffne unter **Verbrauch** den Abschnitt **Monatswerte als CSV exportieren**. Wähle Start und Ende einschließlich der beiden Randmonate, höchstens 120 Monate von 2000 bis 2099. Wähle **CSV herunterladen**. Die Datei enthält eine Zeile pro Monat, das Jahr und den Monat im Format `JJJJ-MM`, den Status und den Verbrauch in kWh. Ein Export benötigt mindestens eine Messung oder Prognose.
+
+| Status | Wert in der Datei |
+| --- | --- |
+| Messwert | Gemessene kWh, auch bei einer echten Null |
+| Prognose | Hochrechnung des Portals, ohne Kostenschätzung |
+| Fehlt | Abgeschlossener Monat ohne Wert, leeres Zahlenfeld |
+| Offen | Noch nicht abgeschlossener Monat ohne Prognose, leeres Zahlenfeld |
+
+Die Datei verwendet UTF-8 mit BOM, Semikolon als Spaltentrenner und das deutsche Dezimalkomma. Auf Wunsch kannst du **geschätzte Kosten und einzelne Abschlagszahlungen** einschließen. Ohne passenden Tarif oder Messwert bleibt das Kostenfeld leer. Gespeicherte Zahlungen erscheinen auch dann, wenn noch keine Messung vorliegt. Bewahre die Datei geschützt auf. Der Download ist nur in der App verfügbar.
+
 <a id="geschätzte-kosten"></a>
 
 ### Grundtarif und Tarifwechsel
 
-Unter **Einstellungen → Grundtarif** trägst du den Arbeitspreis in Cent je kWh und den monatlichen Grundpreis in Euro ein. Ein bisheriger Heiztarif wird als Grundtarif übernommen. Er gilt für alle Monate vor dem ersten Tarifwechsel. Auch bei 0 kWh zählt der Grundpreis.
+Unter **Einstellungen → Tarif und Tarifwechsel** trägst du den Arbeitspreis in Cent je kWh und den monatlichen Grundpreis in Euro ein. Ein bisheriger Heiztarif wird als Grundtarif übernommen. Er gilt für alle Monate vor dem ersten Tarifwechsel. Auch bei 0 kWh zählt der Grundpreis.
 
 1. Wähle **Tarifwechsel eintragen**. Lege unter **Gültig ab** den ersten Monat mit den neuen Preisen fest.
 2. Trage beide Preise ein und wähle **Wechsel speichern**. Der Zeitraum reicht bis zum nächsten Wechsel, auch über einen Jahreswechsel hinweg. Die Liste zeigt an, welche Preise für den letzten Messmonat gelten.
@@ -119,7 +151,18 @@ Das ist eine Orientierung für den ausgewiesenen Zeitraum. Umlagen, Verteilungss
 
 ### Darstellung
 
-Unter **Einstellungen → Darstellung** wählst du automatisch, hell oder dunkel. Automatisch übernimmt ein zugängliches Farbschema von Home Assistant und fällt sonst auf die Systemeinstellung zurück. Die Auswahl gilt für diesen Browser. Bei gesperrtem Browserspeicher gilt sie nur für die aktuelle Seite.
+Unter **Einstellungen → Farbschema** wählst du automatisch, hell oder dunkel. Automatisch übernimmt ein zugängliches Farbschema von Home Assistant und fällt sonst auf die Systemeinstellung zurück. Die Auswahl gilt für diesen Browser. Bei gesperrtem Browserspeicher gilt sie nur für die aktuelle Seite.
+
+## Benachrichtigungen
+
+Unter **Einstellungen → Benachrichtigungen** wählst du zwei unabhängige Hinweise und bestätigst mit **Hinweise speichern**. Sie erscheinen in der [Glocke von Home Assistant](https://www.home-assistant.io/integrations/persistent_notification/). Alle Nutzer können die allgemeinen Meldungen sehen. Sie enthalten keine Zugangsdaten, Messwerte, Beträge oder Fehlerdetails. Die Integration muss verbunden sein.
+
+- **Neue Messmonate** werden erst nach dem Erstimport gemeldet. Auch eine echte Null oder eine Messung anstelle einer Prognose ist ein neuer Messwert. Korrekturen und unveränderte Abrufe erzeugen keinen weiteren Hinweis.
+- **Abruffehler** werden nach zwei Fehlschlägen in Folge gemeldet. Eine pausierte Anmeldung erscheint sofort, auch wenn sie beim Einschalten bereits pausiert ist. Nach einem erfolgreichen Import verschwindet die Störungsmeldung.
+
+Beim Speichern übernimmt die App nur die Schalter, die du geändert hast. So kannst du in einem zweiten Tab die Fehlerhinweise aktivieren, ohne die dort noch angezeigte alte Einstellung für neue Messungen zu übernehmen.
+
+Du kannst eine Meldung schließen. Die Integration merkt sich das Ereignis auch über einen Neustart hinweg. Bei einem Schreibfehler im Home-Assistant-Speicher versucht sie die Speicherung beim nächsten Abruf erneut. Ein Neustart vor erfolgreichem Speichern kann die Meldung noch einmal anzeigen.
 
 ## Zeitplan und Störungen
 

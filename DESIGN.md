@@ -152,6 +152,20 @@ components:
 
 # Design System: BRUNATA Connect
 
+## Aufgaben im Monatsbericht
+
+Der Kopf behält zwei Ziele. **Verbrauch** stellt Messmonat und letzten erfolgreichen Abruf getrennt dar. Fehlt der erwartete Monat, steht der Hinweis vor den Abschlägen. **Einstellungen** ordnet die Aufgaben unter Abruf, Verbrauch sowie Home Assistant und Darstellung. Beim ersten Start ist nur der aktuelle Einrichtungsschritt sichtbar.
+
+- Ein nativer Klappbereich zeigt seinen Titel in der Grundgröße, geöffnet in der Akzentfarbe. Der Pfeil zeigt den Zustand auch ohne Farbe. Eine Zeile ist mindestens 44 CSS-Pixel hoch. Trenner und die vorhandenen Abstände gliedern die Liste.
+- Ein direkter Sprung öffnet den Bereich vor dem Fokuswechsel. Formulare bleiben beim Schließen erhalten. Der nächste Statusabruf verändert weder die gewählte Aufgabe noch den Monat im Diagramm.
+- Der CSV-Export steht beim Verlauf. Die Einbeziehung von Geldbeträgen und die beiden Benachrichtigungsarten erfordern jeweils eine bewusste Auswahl.
+- Gemessener Trend und Wetterbereinigung folgen dem Jahrespaar im Diagramm. Die drei Werte der Bereinigung stehen in eigenen Zeilen mit Jahr und Einheit. Sie verwenden dieselben geeigneten Monate. Zeitraum, Quelle und Datenstand stehen direkt dabei. Methode und Monatswerte lassen sich öffnen. Für Kosten gelten die Messungen.
+- Die Lovelace-Karte nutzt dieselben Datenfarben und dieselbe Berechnung. Monatsansicht, Summe und Wetter teilen die Jahreswahl. Der bereinigte Balken hat eine Kontur und eine eigene Beschriftung. Die Anzahl und Namen der verwendeten Monate stehen vor den Balken. Bei einer Nullbasis erscheint eine Differenz in kWh ohne Prozentwert.
+- Bei der Stationssuche steht die Kennung zur Unterscheidung langer Namen vorn. Die vollständige Auswahl bleibt unterhalb des nativen Felds lesbar. Eine verspätete Antwort darf den Fokus aus einem anderen Formular nicht verschieben.
+- Wenn der Zugang korrigiert werden muss, steht die zugehörige Aktion vor dem Fehlerprotokoll. Die gespeicherten Werte bleiben lesbar.
+
+[Bedienwege und Abnahmekriterien](docs/superpowers/specs/2027-01-01-app-090-design.md)
+
 <!-- impeccable:design-map -->
 Name: BRUNATA Connect
 Colors: primary: accent #007482; secondary: secondary #4e6574; neutral: surface #fff; primary: accent-dark #60dad5; secondary: secondary-dark #afc4ce; neutral: text #142f40; neutral: muted #4e6574 (+21 more in the sidecar)

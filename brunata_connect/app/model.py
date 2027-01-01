@@ -3,8 +3,10 @@ import json
 import re
 import sqlite3
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
+
+from . import notifications
 
 DEFAULT = {
     "enabled": True,
@@ -179,7 +181,8 @@ class Store:
                 ),
             }
             self.put(
-                sync_date=at, sync_mode=mode, sync_result=result, retry=None, blocked=False
+                sync_date=at, sync_mode=mode, sync_result=result, retry=None, blocked=False,
+                sync_error=None, **notifications.success(self, result["new"] and not repair),
             )
         return result
 
@@ -204,9 +207,14 @@ class Store:
 
         def total(year):
             seq = [actual.get(f"{year}-{i:02}") for i in range(1, n + 1)]
-            return float(sum(seq)) if None not in seq else None
+            return sum(seq) if None not in seq else None
 
         current, prior = total(y), total(y - 1)
+        change = None
+        if prior and current is not None:
+            hundredths = 10000 * (current - prior) / prior
+            rounded = hundredths.to_integral_value(rounding=ROUND_HALF_UP)
+            change = float(rounded / 100) or 0.0
         projection = [
             actual.get(m, estimates.get(m))
             for m in (f"{y}-{i:02}" for i in range(1, 13))
@@ -218,12 +226,10 @@ class Store:
             through=f"{last}-{calendar.monthrange(y, n)[1]}",
             last_month_period=last,
             last_month=float(actual[last]),
-            year_to_date=current,
+            year_to_date=float(current) if current is not None else None,
             monthly_kwh={m: float(v) for m, v in actual.items()},
-            prior_year_same_period=prior,
-            change_percent=round(100 * (current / prior - 1), 2)
-            if prior and current is not None
-            else None,
+            prior_year_same_period=float(prior) if prior is not None else None,
+            change_percent=change,
             forecast_year=annual,
             forecast_december=float(dec) if dec is not None else None,
             **{f"forecast_{y}": annual},

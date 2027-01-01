@@ -128,6 +128,28 @@ button {border:1px solid transparent; padding:var(--space-2) var(--space-4); col
   #chart #bars button {grid-column:span 6}
 }
 
+.view-label {display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); font-size:var(--text-sm)}
+#view {font-size:var(--text-base)}
+#tip:not(:empty), #analysis, #method p + p {margin-top:var(--space-3)}
+#analysis {display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-3); font-size:var(--text-sm)}
+.comparison-row > div {display:flex; margin-bottom:var(--space-1); flex-wrap:wrap; justify-content:space-between; gap:var(--space-1) var(--space-2)}
+.comparison-bar {display:block; height:.625rem; background:var(--chart-actual); min-width:1px}
+.series-adjusted .comparison-bar {background:transparent; border:2px solid var(--chart-actual)}
+.series-prior .comparison-bar {background:var(--chart-prior)}
+.comparison-row .empty {min-width:.625rem; border:2px solid currentColor; border-radius:50%; background:none}
+@media (forced-colors:active) {
+  .comparison-row .comparison-bar {forced-color-adjust:none; background:CanvasText}
+  .series-adjusted .comparison-bar, .comparison-row .empty {background:Canvas; border-color:CanvasText}
+  .series-prior .comparison-bar:not(.empty) {background:Canvas; border:2px dashed CanvasText}
+}
+@container chart (min-width:36rem) {
+  .view-label {display:block; margin-inline-start:auto; margin-inline-end:var(--space-1)}
+  #view {display:block; margin-top:var(--space-1)}
+  .comparison-row > div {justify-content:start; column-gap:var(--space-3)}
+  #method p {max-width:70ch}
+}
+#method a {color:var(--accent); text-underline-offset:.2em}
+
 #chart {
   display: block;
   container: chart / inline-size;
@@ -496,13 +518,14 @@ const drawChart = ((window) => {
     return key
   }
 
-  function comparison(report, legend, rows, year, base) {
+  function comparison(report, legend, rows, year, base, status) {
     if (!base) {
       legend.append(keyItem('actual', year))
       report.textContent = 'Messwerte liegen nur für ' + year + ' vor.'
       return
     }
-    const common = rows.filter(row => row.current.kind === 'actual' && row.previous.kind === 'actual')
+    const {months, current:total, prior:basis, change} = heatingAnalysis(status, year, base).measured
+    const common = months.map(month => rows[month - 1])
     if (!common.length) {
       legend.append(keyItem('actual', year), keyItem('prior', base))
       report.textContent = 'Keine gemeinsamen Monate mit Messwerten.'
@@ -516,8 +539,6 @@ const drawChart = ((window) => {
       const last = common[i]
       ranges.push(first.name.slice(0, 3) + (first === last ? '' : '–' + last.name.slice(0, 3)))
     }
-    const total = common.reduce((sum, row) => sum + row.current.value, 0)
-    const basis = common.reduce((sum, row) => sum + row.previous.value, 0)
     const coverage = element('div', '', 'Messwerte in beiden Jahren · ' + common.length + ' von 12 Monaten · ')
     ranges.forEach((range, index) => {
       if (index) coverage.append(', ')
@@ -529,10 +550,8 @@ const drawChart = ((window) => {
     if (basis === 0) {
       values.append('Keine prozentuale Änderung berechenbar bei 0 kWh im Vergleichsjahr.')
     } else {
-      const change = 100 * (total / basis - 1)
-      const delta = change.toLocaleString('de-DE', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
       const difference = element('span')
-      difference.append(element('strong', '', delta + ' %'), ' gegenüber ' + base)
+      difference.append(element('strong', '', heatingAnalysis.formatChange(change)), ' gegenüber ' + base)
       values.append(difference)
     }
     report.replaceChildren(coverage, values)
@@ -652,7 +671,7 @@ const drawChart = ((window) => {
       const report = find('.chart-comparison')
       const legend = find('.chart-legend')
       legend.replaceChildren()
-      comparison(report, legend, rows, y, prior)
+      comparison(report, legend, rows, y, prior, status)
       if (readings.some(item => item.kind === 'forecast')) legend.append(keyItem('forecast', 'Prognose'))
       if (readings.some(item => item.value === 0)) legend.append(keyItem('zero', '0 kWh'))
       if (readings.some(item => item.kind === 'missing')) legend.append(keyItem('missing', 'Fehlt'))
@@ -704,7 +723,7 @@ const drawChart = ((window) => {
     }
     return data => {
       const actual = data.data?.monthly_kwh ?? {}
-      const updated = JSON.stringify([data.target, actual, data.forecast_kwh])
+      const updated = JSON.stringify([data.target, actual, data.forecast_kwh, data.data?.change_percent])
       if (updated === signature) return
       signature = updated
       status = data
@@ -736,9 +755,170 @@ const drawChart = ((window) => {
 return window.renderConsumptionChart
 })({})
 
+const heatingAnalysis = ((window) => {
+// Shared by the Ingress report and the self-contained Lovelace card.
+// Readings remain authoritative for billing and all HA sensors.
+(() => {
+  const names = 'Januar Februar März April Mai Juni Juli August September Oktober November Dezember'.split(' ')
+  const valid = value => Number.isFinite(value) && value >= 0
+
+  function totals(rows) {
+    const months = rows.map(row => row.month)
+    const sum = key => rows.length ? rows.reduce((amount, row) => amount + row[key], 0) : null
+    const current = sum('current')
+    const prior = sum('prior')
+    return {months, current, prior, ...compare(current, prior)}
+  }
+
+  function compare(current, prior) {
+    if (current == null || prior == null) return {delta:null, change:null}
+    // At most twelve additions plus the per-month conversion. Decimal kWh
+    // sums such as 1.1 + 2.2 and 3.3 must not imply a real increase.
+    const tolerance = 16 * Number.EPSILON * Math.max(current, prior)
+    const delta = Math.abs(current - prior) <= tolerance ? 0 : current - prior
+    const change = prior ? 100 * delta / prior : null
+    return {delta, change: Number.isFinite(change) ? change : null}
+  }
+
+  function suggestion(rows, year, priorYear, adjusted) {
+    // Surface one specific month to investigate, without attributing the difference
+    // to the household or converting an estimate into a savings promise.
+    let candidate
+    let largest = 0.01
+    for (const row of rows) {
+      const extra = row.current - row.prior
+      if (extra > largest) {
+        candidate = row
+        largest = extra
+      }
+    }
+    if (!candidate) return ''
+    const label = names[candidate.month - 1]
+    const basis = adjusted ? 'wetterbereinigt' : 'ohne Wetterbereinigung'
+    return 'Im ' + label + ' ' + year + ' lag der Verbrauch ' + basis +
+      ' höher als im ' + label + ' ' + priorYear + '. Prüfe, ob die Heizzeiten zu deiner Anwesenheit passen.'
+  }
+
+  window.heatingAnalysis = (report, year, priorYear) => {
+    const currentYear = String(year)
+    const reference = String(priorYear)
+    const actual = report.data?.monthly_kwh || {}
+    const weather = report.weather
+    const stamp = weather?.updated_at
+    // A refresh may still have usable observations from the last successful run.
+    const usable = ['ok', 'partial', 'pending'].includes(weather?.status) &&
+      typeof stamp === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(stamp) && Number.isFinite(Date.parse(stamp))
+    const days = usable ? (weather.monthly_degree_days || {}) : {}
+    const pairs = [], rows = [], missing = [], mild = [], unpaired = []
+    const years = [currentYear, reference]
+    const comparable = currentYear !== reference && years.every(y => /^[0-9]{4}$/.test(y))
+    if (comparable && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(report.target)) {
+      for (let month = 1; month <= 12; month++) {
+        const [a, b] = years.map(y => y + '-' + String(month).padStart(2, '0'))
+        const measured = actual[a], prior = actual[b]
+        if (a > report.target || b > report.target) continue
+        if (valid(measured) !== valid(prior)) unpaired.push(month)
+        if (!valid(measured) || !valid(prior)) continue
+        pairs.push({month, current: measured, prior})
+        const degreeDays = days[a], priorDegreeDays = days[b]
+        if (!valid(degreeDays) || !valid(priorDegreeDays)) {
+          missing.push(month)
+        } else if (degreeDays < 100 || priorDegreeDays < 100) {
+          // A product threshold, not part of the DWD definition of a degree day.
+          mild.push(month)
+        } else {
+          const current = measured * priorDegreeDays / degreeDays
+          rows.push({month, measured, current, prior, degreeDays, priorDegreeDays})
+        }
+      }
+    }
+    const normalized = {
+      ...totals(rows), rows, missing, mild, unpaired,
+      measured: rows.length ? rows.reduce((sum, row) => sum + row.measured, 0) : null
+    }
+    const measured = totals(pairs)
+    const data = report.data
+    // The server rounds from decimal kWh. Reuse that result only for the
+    // exact January-to-latest period, never for a subset or a year swap.
+    if (pairs.length && Number(currentYear) - 1 === Number(reference) &&
+        data.last_month_period === currentYear + '-' + String(pairs.length).padStart(2, '0') &&
+        pairs.every((row, i) => row.month === i + 1) &&
+        compare(measured.current, data.year_to_date).delta === 0 &&
+        compare(measured.prior, data.prior_year_same_period).delta === 0 &&
+        data.change_percent != null) {
+      measured.change = yearPercent(data)
+    }
+    const hint = suggestion(rows.length ? rows : pairs, currentYear, reference, rows.length > 0)
+    return {measured, normalized, hint}
+  }
+
+  function formatChange(change, prose = false) {
+    if (change === 0) return '0 %'
+    // Remove subtraction noise at half-cent boundaries (100.005 vs 100).
+    // Only the displayed percentage is rounded. Keep the original direction.
+    const magnitude = Number(Math.abs(change).toFixed(12))
+    const amount = magnitude.toLocaleString('de-DE', {maximumFractionDigits:2})
+    if (prose || amount === '0') {
+      return (amount === '0' ? 'unter 0,01' : amount) + (prose ? '\u00a0' : ' ') +
+        '% ' + (change > 0 ? 'mehr' : 'weniger')
+    }
+    return (change > 0 ? '+' : '-') + amount + ' %'
+  }
+
+  function yearPercent(data) {
+    // The sensor rounds tiny changes to zero. Recover direction from complete totals.
+    if (data.change_percent !== 0) return data.change_percent
+    return compare(data.year_to_date, data.prior_year_same_period).change ?? 0
+  }
+
+  function yearChange(data) {
+    const change = yearPercent(data)
+    return change == null ? null : formatChange(change)
+  }
+
+  Object.assign(window.heatingAnalysis, {formatChange, yearChange})
+})()
+return window.heatingAnalysis
+})({})
+
 // styles and drawChart are included by build.py. No external dependencies.
 const tag = 'brunata-connect-card'
-const options = {show_chart: true, show_costs: true}
+const views = [
+  {value:'months', label:'Monate'},
+  {value:'comparison', label:'Summe'},
+  {value:'weather', label:'Wetter'}
+]
+const options = {show_chart:true, show_costs:true, chart_view:'months', show_forecast:true, show_tips:false}
+
+function trend(year, prior, {change, delta}, adjusted) {
+  if (change == null) {
+    const label = adjusted ? 'Wetterbereinigte Differenz ' : 'Differenz '
+    return label + (delta > 0 ? '+' : '') + energy(delta) +
+      '. Bei 0 kWh im Vergleichsjahr ist keine Prozentangabe möglich.'
+  }
+  const subject = adjusted ? 'Bei gleichem Wetter hättest du ' : 'Du hast '
+  if (change === 0) return subject + year + ' genauso viel wie ' + prior + ' verbraucht.'
+  const difference = heatingAnalysis.formatChange(change, true)
+  return subject + year + ' ' + difference + ' verbraucht als ' + prior + '.'
+}
+
+function comparisonBar(title, value, maximum, series) {
+  const row = document.createElement('div')
+  row.className = 'comparison-row series-' + series
+  const label = document.createElement('span')
+  label.textContent = title
+  const amount = document.createElement('strong')
+  amount.textContent = energy(value)
+  const bar = document.createElement('span')
+  bar.className = value === 0 ? 'comparison-bar empty' : 'comparison-bar'
+  bar.setAttribute('aria-hidden', 'true')
+  bar.style.width = (maximum ? 100 * (value / maximum) : 0) + '%'
+  const caption = document.createElement('div')
+  caption.append(label, amount)
+  row.append(caption, bar)
+  return row
+}
+
 const number = new Intl.NumberFormat('de-DE', {maximumFractionDigits: 3})
 const euro = new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'})
 const timestamp = new Intl.DateTimeFormat('de-DE', {dateStyle: 'medium', timeStyle: 'short'})
@@ -769,11 +949,13 @@ const notices = {
 class BrunataConnectCard extends HTMLElement {
   static getStubConfig() { return {...options} }
   static getConfigForm() {
-    const labels = {title:'Titel', show_chart:'Monatsvergleich anzeigen', show_costs:'Kosten und Abschläge anzeigen'}
+    const labels = {title:'Titel', show_chart:'Vergleich anzeigen', show_costs:'Kosten und Abschläge anzeigen',
+      chart_view:'Startansicht im Vergleich', show_forecast:'Prognosen anzeigen', show_tips:'Einsparhinweis anzeigen'}
     return {
       schema: [
         {name:'title', selector:{text:{}}},
-        ...Object.keys(options).map(name => ({name, default:options[name], selector:{boolean:{}}}))
+        ...Object.keys(options).map(name => ({name, default:options[name], selector: name === 'chart_view'
+          ? {select:{options:views, mode:'dropdown'}} : {boolean:{}}}))
       ],
       computeLabel: field => labels[field.name]
     }
@@ -817,7 +999,10 @@ class BrunataConnectCard extends HTMLElement {
   getCardSize() { return this._config?.show_chart ? 16 : 5 }
 
   setConfig(config) {
+    const previous = this._config?.chart_view
     this._config = {...options, ...config}
+    if (!views.some(item => item.value === this._config.chart_view)) this._config.chart_view = 'months'
+    if (previous !== this._config.chart_view && this._get('view')) this._get('view').value = this._config.chart_view
     this._text('title', config.title?.trim() || 'Heiz\u00adverbrauch')
     if (this._result) this._render()
     else this._start()
@@ -925,6 +1110,114 @@ class BrunataConnectCard extends HTMLElement {
     this._text('billingGaps', gaps.join(' · '))
   }
 
+  _setupComparison(chart) {
+    const heading = chart.querySelector('.chart-heading')
+    if (!heading) return
+    heading.querySelector('h2').textContent = 'Vergleich'
+    const label = document.createElement('label')
+    label.className = 'view-label'
+    const select = document.createElement('select')
+    select.id = 'view'
+    for (const {value, label} of views) select.add(new Option(label, value))
+    select.value = this._config.chart_view
+    label.append('Ansicht', select)
+    heading.querySelector('.chart-years').before(label)
+    chart.insertAdjacentHTML('beforeend', `
+      <div id="analysis" aria-live="polite" aria-atomic="true"></div>
+      <p id="tip"></p>
+      <details id="method">
+        <summary>Wie wird das Wetter berücksichtigt?</summary>
+        <p><a id="source" href="https://opendata.dwd.de/climate_environment/CDC/derived_germany/techn/monthly/heating_degreedays/hdd_3807/recent/" target="_blank" rel="noopener noreferrer"></a><span id="dataStand"></span></p>
+        <p>Die Wetterdaten stehen unter <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> und können vorläufig sein.</p>
+        <p id="weatherGaps"></p>
+        <p>Für beide Jahre müssen je Monat mindestens 100 Kelvin-Tage vorliegen.
+        Wir multiplizieren den Verbrauch mit dem Verhältnis der Gradtage des Vergleichsjahrs zu denen des gewählten Jahres.</p>
+      </details>`)
+    for (const field of heading.querySelectorAll('select')) {
+      field.addEventListener('change', () => this._comparison())
+    }
+  }
+
+  _comparison() {
+    const chart = this._get('chart')
+    const view = this._get('view')?.value
+    if (!view) return
+    const year = Number(this._get('chartyear').value)
+    const prior = Number(this._get('comparisonyear').value)
+    const monthly = view === 'months'
+    const adjusted = view === 'weather'
+    for (const node of chart.querySelectorAll('.chart-comparison,.chart-legend,.chart-plot,.chart-reader,details:not(#method)')) {
+      node.hidden = !monthly
+    }
+    const panel = this._get('analysis')
+    panel.hidden = monthly
+    const {weather} = this._result
+    const method = this._get('method')
+    method.hidden = !adjusted || !weather || !prior
+    const date = new Date(weather?.updated_at)
+    const stamp = weather?.updated_at && Number.isFinite(date.getTime()) ? ' · Stand ' + timestamp.format(date) : ''
+    this._text('source', method.hidden ? '' : weather.source || 'DWD CDC')
+    this._text('dataStand', method.hidden ? '' : (weather.method ? ' · ' + weather.method : '') + stamp)
+    const result = prior && (!monthly || this._config.show_tips) ? heatingAnalysis(this._result, year, prior) : null
+    this._text('tip', this._config.show_tips && result?.hint ? result.hint : '')
+    const names = 'Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez'.split(' ')
+    const list = months => months.map(m => names[m - 1]).join(', ')
+    const gaps = []
+    if (!method.hidden) {
+      const {unpaired, missing, mild} = result.normalized
+      if (unpaired.length) gaps.push('In einem der beiden Jahre fehlt der Messwert für ' + list(unpaired))
+      if (missing.length) gaps.push('Wetterdaten fehlen für ' + list(missing))
+      if (mild.length) gaps.push('Zu mild für den Vergleich · ' + list(mild))
+    }
+    this._text('weatherGaps', gaps.join('. '))
+    if (monthly) {
+      panel.replaceChildren()
+      return
+    }
+
+    const values = adjusted ? result?.normalized : result?.measured
+    let message
+    if (!prior) message = 'Für den Vergleich brauchst du Messwerte für zwei Jahre.'
+    else if (adjusted && !weather) message = 'Du kannst den Wettervergleich in der BRUNATA-App aktivieren.'
+    else if (adjusted && weather.status === 'pending' && !values.months.length) message = 'Wetterdaten werden abgerufen …'
+    else if (adjusted && weather.status === 'unavailable') message = 'Wetterdaten sind gerade nicht verfügbar.'
+    else if (!values?.months.length) message = adjusted
+      ? 'Keine gemeinsamen Monate mit Messwerten und ausreichend Gradtagen.'
+      : 'Keine gemeinsamen Monate mit Messwerten.'
+    if (message) {
+      if (panel.textContent !== message) panel.textContent = message
+      return
+    }
+
+    const {months, current, prior:base, measured} = values
+    const coverage = document.createElement('p')
+    coverage.textContent = (adjusted && weather.status === 'partial' ? 'Wetterdaten lückenhaft · ' : '') +
+      months.length + ' von 12 Monaten · ' + list(months)
+    const maximum = Math.max(current, base, measured ?? 0)
+    const rows = [coverage]
+    if (adjusted && weather.status === 'pending') {
+      const updating = document.createElement('p')
+      updating.textContent = 'Wetterdaten werden aktualisiert' + (stamp || ' · Stand unbekannt')
+      rows.unshift(updating)
+    }
+    if (adjusted) rows.push(comparisonBar(year + ' gemessen', measured, maximum, 'actual'))
+    rows.push(comparisonBar(year + (adjusted ? ' bei Wetter von ' + prior : ' gemessen'),
+      current, maximum, adjusted ? 'adjusted' : 'actual'))
+    rows.push(comparisonBar(prior + ' gemessen', base, maximum, 'prior'))
+    const summary = document.createElement('div')
+    summary.textContent = trend(year, prior, values, adjusted)
+    rows.push(summary)
+    if (adjusted) {
+      const note = document.createElement('p')
+      note.textContent = 'Die Wetterbereinigung ist eine Schätzung. Die Kosten bleiben unverändert.'
+      rows.push(note)
+    }
+    // Keep the live region quiet on polling when values did not change.
+    if (panel.childNodes.length !== rows.length || rows.some((row, i) => !row.isEqualNode(panel.childNodes[i]))) {
+      panel.replaceChildren(...rows)
+    }
+  }
+
   _render() {
     const result = this._result
     const data = result.data
@@ -954,19 +1247,17 @@ class BrunataConnectCard extends HTMLElement {
     this._billing(result.billing, range + ' ' + year)
     this.shadowRoot.querySelector('dl').classList.toggle('wide',
       [month,total,monthCost,totalCost].some(value => value.length > 14))
-    const delta = data.change_percent
-    this._text('change', delta == null ? '' :
-      (delta > 0 ? '+' : '') + number.format(delta) + ' % gegenüber ' + range + ' ' + (year - 1))
-    this._text('forecast', data.forecast_year == null ? '' :
+    const delta = heatingAnalysis.yearChange(data)
+    this._text('change', delta == null ? '' : delta + ' gegenüber ' + range + ' ' + (year - 1))
+    this._text('forecast', !this._config.show_forecast || data.forecast_year == null ? '' :
       'Jahresprognose ' + year + ' · ' + energy(data.forecast_year))
     this._text('missing', period < result.target ? 'Für ' + monthName(result.target) + ' fehlt der Messwert.' : '')
     const chart = this._get('chart')
     chart.hidden = !this._config.show_chart
     if (!chart.hidden) {
-      drawChart(chart, result)
-      // Allow a compound break even without a German hyphenation dictionary.
-      const heading = chart.querySelector('h2')
-      if (heading?.textContent === 'Monatsvergleich') heading.textContent = 'Monats\u00advergleich'
+      drawChart(chart, this._config.show_forecast ? result : {...result, forecast_kwh:{}})
+      if (!this._get('view')) this._setupComparison(chart)
+      this._comparison()
     }
   }
 }

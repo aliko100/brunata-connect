@@ -1,6 +1,7 @@
 """Serve static Lovelace code and authorize each local dashboard read."""
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 from homeassistant.auth.permissions.const import POLICY_READ
@@ -57,6 +58,47 @@ def _billing(summary, period):
     }
 
 
+def _weather(value, actual):
+    """Keep location, station catalogue and unrelated months out of the card."""
+    if not isinstance(value, dict) or value.get("status") not in (
+        "ok", "pending", "partial", "unavailable"
+    ):
+        return None
+    days = value.get("monthly_degree_days")
+    if not isinstance(days, dict) or len(days) > 60:
+        return None
+    if value.get("source") != "DWD CDC" or value.get("method") != "VDI 3807 20/15":
+        return None
+    stamp = value.get("updated_at")
+    if stamp is not None:
+        try:
+            updated = datetime.fromisoformat(stamp)
+            if updated.tzinfo is None:
+                return None
+            stamp = updated.isoformat()
+        except (TypeError, ValueError):
+            return None
+    status = value["status"]
+    if status == "unavailable" or stamp is None:
+        days = {}
+        if status != "pending":
+            status = "unavailable"
+    result = {}
+    for month, number in days.items():
+        if month not in actual:
+            continue
+        if (
+            not isinstance(month, str) or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month)
+            or type(number) not in (int, float) or not 0 <= number <= 3100
+        ):
+            return None
+        result[month] = number
+    return {
+        "source": value["source"], "method": value["method"], "status": status,
+        "updated_at": stamp, "monthly_degree_days": result,
+    }
+
+
 @websocket_api.websocket_command({"type": "brunata_connect/dashboard"})
 @callback
 def websocket_dashboard(hass, connection, msg):
@@ -110,5 +152,6 @@ def websocket_dashboard(hass, connection, msg):
             "cost_month_eur": report["cost_month_eur"],
             "cost_ytd_eur": report["cost_ytd_eur"],
             "billing": _billing(report.get("billing"), values.get("last_month_period")),
+            "weather": _weather(report.get("weather"), report["monthly_kwh"]),
         },
     )

@@ -1,6 +1,6 @@
 """Restart real HA Core and a local SQLite app across source versions.
 
-Run python -B tests/ha_upgrade.py /path/to/050 from the
+Run python -B tests/ha_upgrade.py /path/to/051 from the
 target's brunata_connect directory. Each argument is a repository root
 containing brunata_connect/app and custom_components/brunata_connect.
 """
@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 from homeassistant import config_entries, core
+from homeassistant.components import persistent_notification
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -28,11 +29,14 @@ HOST = "380910bd-brunata-connect"
 RENAMED = "sensor.heizung_unser_monat"
 EXPECTED = {"last_month": 0, "year_to_date": 125, "forecast_year": 225}
 TARIFF = {"price_ct": "12.4", "base_eur": "7.50"}
+CHANGES = {"2026-02": {"price_ct": "13.2", "base_eur": "8.00"}}
+PAYMENTS = {"2026-01": "32.00", "2026-02": "0.00", "2026-03": "40.00"}
+SETTINGS = {"enabled": False, "regular": 8, "check": 22, "time": "06:45", "zone": "Europe/Berlin"}
 FORECAST = {f"2026-{month:02}": 10 for month in range(3, 13)}
 LOGIN = {"email": "upgrade@example.org", "password": "fixture"}
 
 
-async def check(hass, app, first, snapshot):
+async def check(hass, app, first, snapshot, restarted=False):
     if first:
         entry = config_entries.ConfigEntry(
             data={"host": HOST, "token": TOKEN},
@@ -81,10 +85,57 @@ async def check(hass, app, first, snapshot):
 
     status = await (await app.get("/api")).json()
     assert status["device_connected"] and status["setup"] == "done"
-    assert status["data"]["monthly_kwh"] == {"2026-01": 125, "2026-02": 0}
+    months = {"2026-01": 125, "2026-02": 0}
+    if restarted:
+        months["2025-12"] = 25
+    assert status["data"]["monthly_kwh"] == months
     assert status["forecast_kwh"] == FORECAST
     assert status["tariff"] == TARIFF
-    assert status["cost_month_eur"] == "7.50" and status["cost_ytd_eur"] == "30.50"
+    assert status["settings"] == SETTINGS
+    assert status["tariff_changes"] == CHANGES and status["payments"] == PAYMENTS
+    assert status["cost_month_eur"] == "8.00" and status["cost_ytd_eur"] == "31.00"
+    assert status["billing"]["paid_eur"] == "32.00"
+    assert status["billing"]["balance_eur"] == "-1.00"
+
+
+async def check_target(hass, app, root):
+    from app.model import Store
+
+    snapshot = root / "dismissed.txt"
+    restarted = snapshot.exists()
+    changes = []
+
+    @core.callback
+    def received(kind, items):
+        changes.extend((kind, key) for key in items if key.startswith("brunata_connect_"))
+
+    # Observe the first coordinator poll during setup as well as manual refreshes.
+    unsubscribe = persistent_notification.async_register_callback(hass, received)
+    store = Store(root / "app.sqlite")
+    try:
+        await check(hass, app, False, root / "identity.json", restarted)
+        (entry,) = hass.config_entries.async_entries(DOMAIN)
+        notice = f"brunata_connect_{entry.entry_id}_readings"
+        previous = store.get("notice_readings")
+        if restarted:
+            assert previous == snapshot.read_text()
+            await entry.runtime_data.async_refresh()
+            assert not changes, "Dismissed event returned after Core restart"
+        else:
+            store.put(notifications={"readings": True, "errors": False})
+        month = "2025-11" if restarted else "2025-12"
+        store.save({(month, False): 25}, "2026-03-16T09:00:00+01:00", "history")
+        current = store.get("notice_readings")
+        assert current and current != previous
+        await entry.runtime_data.async_refresh()
+        await entry.runtime_data.async_refresh()
+        assert changes == [(persistent_notification.UpdateType.ADDED, notice)], changes
+        persistent_notification.async_dismiss(hass, notice)
+        assert changes[-1] == (persistent_notification.UpdateType.REMOVED, notice)
+        snapshot.write_text(current)
+    finally:
+        store.conn.close()
+        unsubscribe()
 
 
 async def stage(source, root, first):
@@ -98,7 +149,10 @@ async def stage(source, root, first):
     db = root / "app.sqlite"
     if first:
         store = Store(db)
-        store.put(login=LOGIN, device_token=TOKEN, tariff=TARIFF)
+        store.put(
+            login=LOGIN, device_token=TOKEN, settings=SETTINGS,
+            tariff=TARIFF, tariff_changes=CHANGES, payments=PAYMENTS,
+        )
         readings = {(month, True): value for month, value in FORECAST.items()}
         readings.update({("2026-01", False): 125, ("2026-02", False): 0})
         store.save(readings, "2026-03-16T09:00:00+01:00", "history")
@@ -126,7 +180,10 @@ async def stage(source, root, first):
                 source / "custom_components" / DOMAIN
             )
             async with TestClient(TestServer(create(db, "127.0.0.1", False))) as app:
-                await check(hass, app, first, root / "identity.json")
+                if source == Path(__file__).resolve().parents[2] and not first:
+                    await check_target(hass, app, root)
+                else:
+                    await check(hass, app, first, root / "identity.json")
             fetch.assert_not_called()
     finally:
         await hass.async_stop(force=True)
@@ -153,7 +210,8 @@ if __name__ == "__main__":
         raise SystemExit("Assertions must be enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path, nargs="+")
-    sources = [*parser.parse_args().previous, Path(__file__).resolve().parents[2]]
+    target = Path(__file__).resolve().parents[2]
+    sources = [*parser.parse_args().previous, target, target]
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         component = root / "custom_components" / DOMAIN

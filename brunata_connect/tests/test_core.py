@@ -40,6 +40,21 @@ class Core(unittest.TestCase):
         self.assertIsNone(p["year_to_date"])
         self.assertNotIn("2024-03", p["monthly_kwh"])
 
+    def test_sensor_rounds_half_up_without_negative_zero(self):
+        for value, prior, expected in (
+            ("201", 160, 25.63), ("119", 160, -25.63),
+            ("100.005", 100, 0.01), ("99.995", 100, -0.01),
+            ("100.001", 100, 0.0), ("99.999", 100, 0.0),
+            ("100", 100, 0.0), ("100", 0, None),
+        ):
+            with self.subTest(value=value, prior=prior):
+                self.db.save({("2026-01", False): Decimal(value),
+                              ("2025-01", False): prior}, "at", "manual")
+                data = self.db.payload(date(2026, 2, 1))
+                self.assertEqual(data["year_to_date"], float(value))
+                self.assertEqual(data["change_percent"], expected)
+                self.assertNotEqual(str(data["change_percent"]), "-0.0")
+
     def test_corrections_and_restart(self):
         with TemporaryDirectory() as tmp:
             path = tmp + "/db"

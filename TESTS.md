@@ -1,5 +1,11 @@
 # Prüfprotokoll
 
+## App und Integration 0.9.0 · 1. Januar 2027
+
+Die [Abnahme von 0.6.0 bis 0.9.0](docs/qa/2027-01-01-auswertung-090.md) enthält die Ergebnisse je Zwischenstand und den gemeinsamen Test von App, Integration und Lovelace-Karte. In 0.9.0 bestanden 221 Python- und 111 JavaScript-Tests. Der direkte Umstieg von 0.5.1 und die vier aufeinanderfolgenden Updates wurden in einer isolierten Home-Assistant-Instanz mit anschließendem Neustart geprüft. Beim getrennten Aktualisieren von App und Integration wurden beide Reihenfolgen durchgespielt.
+
+Die visuelle Abnahme umfasst 742 Originalaufnahmen zu 0.9.0 und je 24 pro Zwischenstand. Beide Linux-Images wurden getestet, AMD64 unter Emulation. Ausstehende Praxistests stehen unter [Abnahme vor dem Dauerbetrieb](#abnahme-vor-dem-dauerbetrieb).
+
 ## App und Integration 0.5.1 · 1. Januar 2027
 
 **24 abgeschlossene Messmonate und eine Prognose stimmen mit der bisherigen Auswertung überein.** Die zur selben Zeit vorliegenden sechs fachlichen Sensorwerte in Home Assistant passen ebenfalls. Der [Importvergleich](docs/qa/2027-01-01-importvergleich.md) beschreibt den Einzelabruf und die getrennten synthetischen Prüfungen.
@@ -26,8 +32,7 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python - < tests/smoke.py
 python ../dashboard/build.py --check
-node --check app/static/app.js
-node --check app/static/chart.js
+for file in app/static/*.js; do node --check "$file" || exit 1; done
 node --check ../custom_components/brunata_connect/www/brunata-connect-card.js
 (cd ../qa && npm ci --ignore-scripts && node --test *.test.cjs)
 git diff --check
@@ -46,7 +51,7 @@ docker run --rm --network none -i --user brunata brunata:test python - < tests/s
 
 ### Home Assistant Core
 
-Eine separate Umgebung mit Python 3.14 verwenden. In `brunata_connect/` ausführen. Das letzte Kommando erwartet als Argument einen intakten Quellbaum von 0.5.0 mit App und Integration im selben Projektordner.
+Eine separate Umgebung mit Python 3.14 verwenden. In `brunata_connect/` ausführen. Der Upgradetest erwartet pro Argument einen intakten Quellbaum mit App und Integration im selben Projektordner. Die aktuelle Version und ihren Neustart ergänzt er selbst.
 
 ```sh
 python3.14 -m venv .venv/ha
@@ -54,10 +59,11 @@ python3.14 -m venv .venv/ha
 PYTHONPATH=. .venv/ha/bin/python -B tests/ha_core.py
 PYTHONPATH=. .venv/ha/bin/python -B tests/ha_core.py --discovery
 PYTHONPATH=. .venv/ha/bin/python -B tests/ha_dashboard.py
-PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py /pfad/zum/quellbaum-0.5.0
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py /pfad/0.5.1
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py /pfad/0.5.1 /pfad/0.6.0 /pfad/0.7.0 /pfad/0.8.0
 ```
 
-Portal und Supervisor sind simuliert. Die Prüfung verwendet eine temporäre Instanz mit eigener Geräte- und Entitätsverwaltung. Beim Upgrade werden die beiden Serverversionen nacheinander mit demselben lokalen Datenbestand gestartet. Das Netzwerkmodul des alten Importers ist im Wiederholungstest ersetzt. Ein Abruf wäre ein Testfehler. Der WebSocket-Test prüft Leserecht und Verweigerung mit lokaler Authentifizierung. Er registriert den Kartenbefehl direkt, daher bleibt die tatsächliche Kartenanzeige Teil der visuellen Prüfung.
+Portal und Supervisor sind simuliert. Die Prüfung verwendet eine temporäre Instanz mit eigener Geräte- und Entitätsverwaltung. Beim Upgrade starten die Serverversionen nacheinander mit demselben lokalen Datenbestand. Das Netzwerkmodul des alten Importers ist im Wiederholungstest ersetzt. Ein Abruf wäre ein Testfehler. Geprüft werden auch Abschläge, Tarifwechsel und die einmalige Zustellung einer neuen Meldung nach einem Neustart. Der WebSocket-Test prüft Leserecht und Verweigerung mit lokaler Authentifizierung. Er registriert den Kartenbefehl direkt, daher bleibt die tatsächliche Kartenanzeige Teil der visuellen Prüfung.
 
 ### Visuelle Prüfung
 
@@ -68,7 +74,7 @@ PYTHONPATH=. python -B tests/preview.py --help
 PYTHONPATH=. python -B tests/preview.py --case dashboard
 ```
 
-Die 33 Fälle enthalten unter anderem `setup`, `login-error`, `busy`, `sync-error`, `sensors-error`, `empty`, `missing`, `zero`, `full`, `long-tariff`, `comparison` und `payment-gap`. Die Vorschau arbeitet mit einer festen Uhr, einem simulierten Portal und einer lokalen Datenbank im Arbeitsspeicher. Sie prüft keine produktive Einbettung. Verwende für die Karte zusätzlich eine isolierte Home-Assistant-Instanz mit demselben synthetischen Datenstand.
+Die 35 Fälle enthalten unter anderem `setup`, `login-error`, `busy`, `sync-error`, `sensors-error`, `empty`, `missing`, `zero`, `full`, `long-tariff`, `comparison`, `payment-gap`, `weather` und `weather-partial`. Die Vorschau arbeitet mit einer festen Uhr, einem simulierten Portal, lokalen Beispielstationen und einer Datenbank im Arbeitsspeicher. Sie prüft keine produktive Einbettung. Verwende für die Karte zusätzlich eine isolierte Home-Assistant-Instanz mit demselben synthetischen Datenstand.
 
 Prüfe alle acht Breiten und die Zustände aus [AGENTS.md](AGENTS.md). Halte die aufgezeichneten Ansichten mit Thema, Breite, Eingabemethode und Zoom fest. Eine unabhängige Sichtprüfung bewertet die Aufnahmen. Die DOM-Tests allein erkennen weder Beschnitt noch Kontrast- oder Touchprobleme.
 

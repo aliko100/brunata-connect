@@ -57,7 +57,9 @@ async def check_page(client, prefix):
     assert page.ids.isdisjoint({"output", "pair", "code"})
     # Reject absolute paths, external resources and missing chart dependencies
     # before requesting anything. The chart script must run before app.js.
-    assert page.assets == ["style.css", "chart.css", "chart.js", "app.js"], page.assets
+    assert page.assets == [
+        "style.css", "chart.css", "chart.js", "extras.js", "analysis.js", "weather.js", "app.js"
+    ], page.assets
     javascript = ("text/javascript", "application/javascript")
     for asset in page.assets:
         types = ("text/css",) if asset.endswith(".css") else javascript

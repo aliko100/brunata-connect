@@ -7,6 +7,9 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="chart.css">
 <script defer src="chart.js"></script>
+<script defer src="extras.js"></script>
+<script defer src="analysis.js"></script>
+<script defer src="weather.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -36,8 +39,8 @@
   <div id="notice">
     <p role="status" id="message">Verbrauch wird geladen …</p>
     <button class="secondary" id="retry" hidden>Erneut versuchen</button>
+    <button id="fixLogin" hidden>Zugang prüfen</button>
     <button class="secondary" id="openErrors" hidden>Fehlerprotokoll öffnen</button>
-    <button class="secondary" id="fixLogin" hidden>Zugang prüfen</button>
   </div>
   <section id="overview" hidden>
     <div class="toolbar">
@@ -61,7 +64,7 @@
     <div id="report" hidden>
       <dl class="summary">
         <div>
-          <dt id="period"></dt>
+          <dt>Letzter Messwert · <span id="period"></span></dt>
           <dd id="month"></dd>
           <dd id="monthCost"></dd>
         </div>
@@ -81,6 +84,7 @@
           <dd><button class="link" id="setPrice">Tarif einrichten</button></dd>
         </div>
       </dl>
+      <p id="missing"></p>
       <section id="billingSummary" aria-labelledby="billingPeriod" hidden>
         <div>
           <h2 id="billingPeriod"></h2>
@@ -89,10 +93,48 @@
         </div>
         <button class="link" id="openPayments" aria-controls="payments">Abschläge erfassen</button>
       </section>
-      <p id="missing"></p>
       <section id="chart"></section>
       <p id="forecast"></p>
+      <section id="analysis" aria-labelledby="analysisTitle">
+        <h2 id="analysisTitle">Verbrauch einordnen</h2>
+        <p id="measuredTrend"></p>
+        <p id="savingHint"></p>
+        <div id="weatherComparison">
+          <h3>Wetterbereinigung</h3>
+          <p id="weatherSource"></p>
+          <p id="weatherMonths"></p>
+          <p id="weatherTotal"></p>
+          <p id="weatherTrend"></p>
+          <details id="weatherDetails">
+            <summary>Monate und Berechnung</summary>
+            <div id="weatherRows"></div>
+            <p id="weatherUnpaired"></p>
+            <p id="weatherMissing"></p>
+            <p id="weatherMild"></p>
+            <p>Wir vergleichen nur Monate mit zwei Messungen und jeweils mindestens 100 Gradtagen (K·d). Bei milderem Wetter wäre die Schätzung zu unsicher.</p>
+            <p>Pro Monat multiplizieren wir den Verbrauch mit den Gradtagen des Vergleichsjahrs und teilen ihn durch die Gradtage des gewählten Jahres. Die Schätzung berücksichtigt weder Wind noch Sonnenlicht oder Heizverhalten. Für Kosten zählen nur Messwerte.</p>
+            <p><a href="https://opendata.dwd.de/climate_environment/CDC/derived_germany/techn/monthly/heating_degreedays/hdd_3807/recent/" target="_blank" rel="noopener noreferrer">Deutscher Wetterdienst (DWD), Climate Data Center</a> · Monatliche Gradtage nach VDI 3807 (20/15 °C) · vorläufige Daten · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Stationsauswahl und Vergleich durch BRUNATA Connect.</p>
+          </details>
+        </div>
+        <button class="link" id="chooseStation">Wetterstation wählen</button>
+      </section>
     </div>
+    <details id="exportPanel" hidden>
+      <summary>Monatswerte als CSV exportieren</summary>
+      <form id="csv">
+        <p>Wähle bis zu 120 Monate. Die Datei enthält kWh und den Datenstatus für jeden Monat, einschließlich Start und Ende.</p>
+        <div class="fields">
+          <label>Startmonat<select id="fromMonth"></select></label>
+          <label>Startjahr<select id="fromYear"></select></label>
+          <label>Endmonat<select id="toMonth"></select></label>
+          <label>Endjahr<select id="toYear"></select></label>
+        </div>
+        <p id="csvError" role="alert"></p>
+        <label class="check"><input id="includeCosts" type="checkbox"> Geschätzte Kosten und einzelne Abschlagszahlungen in Euro einschließen</label>
+        <button id="downloadCSV">CSV herunterladen</button>
+        <p role="status"></p>
+      </form>
+    </details>
     <section class="sync">
       <div>
         <h2>Synchronisierung</h2>
@@ -107,25 +149,6 @@
 
   <section id="settings" hidden>
     <h1 id="settingsTitle" tabindex="-1">Einstellungen</h1>
-    <div class="setting" id="access">
-      <div>
-        <h2>Portalzugang</h2>
-        <p id="loginIntro">Melde dich bei BRUNATA Köln/Hürth an. Die App speichert deinen Zugang lokal und lädt deine Monatswerte.</p>
-        <p id="loginSettings">BRUNATA Köln/Hürth. Die App speichert deine Zugangsdaten lokal. Beim Testen wird nichts gespeichert.</p>
-      </div>
-      <form id="portal">
-        <label>E-Mail oder Benutzername<input id="email" autocomplete="username" required></label>
-        <label>Passwort<input type="password" id="password" autocomplete="current-password"></label>
-        <p id="pwHint">Leer lassen, um das gespeicherte Passwort zu behalten.</p>
-        <div class="actions">
-          <button id="save">Speichern</button>
-          <button class="secondary" id="test">Verbindung testen</button>
-        </div>
-        <p role="status"></p>
-        <button type="button" class="danger" id="delete">Zugangsdaten löschen</button>
-        <button type="button" class="danger" id="reset">Lokale Daten zurücksetzen</button>
-      </form>
-    </div>
     <div id="importPanel" hidden>
       <p id="importStatus" role="status" tabindex="-1"></p>
       <div class="actions">
@@ -133,119 +156,195 @@
         <button class="secondary" id="editLogin">Zugang ändern</button>
       </div>
     </div>
-    <div class="setting">
-      <div><h2>Grundtarif</h2>
-        <p id="baseValidity"></p>
-        <p>Auch bei 0 kWh zählt der Grundpreis. Die Schätzung ersetzt keine Abrechnung.</p>
-        <p id="costAccess">Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar.</p>
-        <button class="link" id="openChange" aria-controls="tariffChange">Tarifwechsel eintragen</button>
-      </div>
-      <form id="tariff">
-        <div class="fields">
-          <label>Arbeitspreis (ct/kWh)<input inputmode="decimal" id="price_ct" required></label>
-          <label>Grundpreis (€/Monat)<input inputmode="decimal" id="base_eur" required></label>
+    <h2>Abruf</h2>
+    <details>
+      <summary>Portalzugang</summary>
+      <div class="setting" id="access">
+        <div>
+          <p id="loginIntro">Melde dich bei BRUNATA Köln/Hürth an. Die App speichert deinen Zugang lokal und lädt deine Monatswerte. Danach wählst du die Sensoren in Home Assistant aus.</p>
+          <p id="loginSettings">BRUNATA Köln/Hürth. Die App speichert deine Zugangsdaten lokal. Beim Testen wird nichts gespeichert.</p>
         </div>
-        <p id="priceError" role="alert"></p>
-        <div class="actions">
-          <button type="submit">Tarif speichern</button>
-          <button type="button" class="danger" id="removePrice">Tarif entfernen</button>
-        </div>
-        <p role="status"></p>
-      </form>
-    </div>
-    <div class="setting">
-      <div>
-        <h2 id="changeHeading" tabindex="-1">Tarifwechsel</h2>
-        <p>Die Preise gelten ab dem gewählten Monat bis zum nächsten Wechsel. Du kannst auch ohne Grundtarif beginnen.</p>
-        <div id="changeList"></div>
-      </div>
-      <form id="tariffChange" aria-labelledby="changeHeading" novalidate>
-        <div class="fields">
-          <label>Gültig ab<select id="changeMonth"></select></label>
-          <label>Jahr<select id="changeYear"></select></label>
-        </div>
-        <div class="fields">
-          <label>Arbeitspreis (ct/kWh)<input inputmode="decimal" id="changePrice" required></label>
-          <label>Grundpreis (€/Monat)<input inputmode="decimal" id="changeBase" required></label>
-        </div>
-        <p id="changeError" role="alert"></p>
-        <div class="actions">
-          <button type="submit">Wechsel speichern</button>
-          <button type="button" class="danger" id="removeChange" hidden>Wechsel entfernen</button>
-        </div>
-        <p role="status"></p>
-      </form>
-    </div>
-    <div class="setting">
-      <div>
-        <h2 id="paymentHeading" tabindex="-1">Gezahlte Abschläge</h2>
-        <p>Trage pro Monat den tatsächlich gezahlten Betrag in Euro ein. Bei keiner Zahlung trägst du 0 ein. Unbekannte Beträge bleiben leer.</p>
-        <p>Zum Entfernen das Feld leeren und speichern.</p>
-        <p>Wer den Monatsverbrauch lesen darf, sieht die Summe und die Differenz zu den geschätzten Kosten.</p>
-      </div>
-      <form id="payments" aria-labelledby="paymentHeading" novalidate>
-        <label>Zahlungsjahr<select id="paymentYear"></select></label>
-        <div id="paymentFields"></div>
-        <p id="paymentError" role="alert"></p>
-        <div class="actions">
-          <button type="submit" id="savePayments">Abschläge speichern</button>
-          <button type="button" class="link" id="toReport">Zum Verbrauch</button>
-        </div>
-        <p role="status"></p>
-      </form>
-    </div>
-    <div class="setting">
-      <div><h2>Zeitplan</h2>
-        <p>Die Kontrolle entfällt, sobald der Vormonat vorliegt. Wähle dafür einen späteren Tag im selben Monat.</p>
-      </div>
-      <form id="schedule">
-        <label class="check"><input id="enabled" type="checkbox"> Automatisch synchronisieren</label>
-        <div class="fields">
-          <label>Abruftag<input id="regular" type="number" min="1" max="27" required></label>
-          <label>Kontrolltag<input type="number" id="check" min="2" max="28" required></label>
-        </div>
-        <p id="dayError" role="alert"></p>
-        <label>Uhrzeit<input type="time" id="time" required></label>
-        <label>Zeitzone<input id="zone" required></label>
-        <button>Zeitplan speichern</button>
-        <p role="status"></p>
-      </form>
-    </div>
-    <div class="setting" id="sensors">
-      <div>
-        <h2>Sensoren für Home Assistant</h2>
-        <p id="importResult"></p>
-        <p id="cardHint" hidden>Mit aktiviertem Monatsverbrauch kannst du die Karte hinzufügen. Wähle im Dashboard „Bearbeiten → Karte hinzufügen → Nach Karte → BRUNATA Connect“.</p>
-      </div>
-      <div id="devicePanel">
-        <p id="deviceState" role="status" tabindex="-1"></p>
-        <div class="actions" id="deviceActions">
-          <button id="discover">Verbindung starten</button>
-          <a id="integrations" href="/config/integrations/dashboard" target="_blank" rel="noopener noreferrer">Geräte &amp; Dienste öffnen</a>
-          <button class="secondary" id="finishSetup">Zum Verbrauch</button>
-        </div>
-        <details id="deviceHelp" hidden>
-          <summary>Kein Tab offen oder Integration fehlt?</summary>
-          <p>Öffne „Geräte &amp; Dienste“ und richte BRUNATA Connect unter „Entdeckt“ ein. Fehlt der Eintrag, suche über „Integration hinzufügen“ nach BRUNATA Connect.</p>
-          <p id="install">Falls die Integration fehlt, installiere sie über den Marketplace oder manuell.</p>
-          <div class="actions" id="installLinks">
-            <a target="_blank" rel="noopener noreferrer"
-              href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&amp;repository=brunata-connect&amp;category=integration">Im Marketplace öffnen</a>
-            <a target="_blank" rel="noopener noreferrer"
-              href="https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md#manuelle-installation-der-integration">Manuelle Installation</a>
+        <form id="portal">
+          <label>E-Mail oder Benutzername<input id="email" autocomplete="username" required></label>
+          <label>Passwort<input type="password" id="password" autocomplete="current-password"></label>
+          <p id="pwHint">Leer lassen, um das gespeicherte Passwort zu behalten.</p>
+          <div class="actions">
+            <button id="save">Speichern</button>
+            <button class="secondary" id="test">Verbindung testen</button>
           </div>
-        </details>
+          <p role="status"></p>
+          <button type="button" class="danger" id="delete">Zugangsdaten löschen</button>
+          <button type="button" class="danger" id="reset">Lokale Daten zurücksetzen</button>
+        </form>
       </div>
-    </div>
-    <div class="setting">
-      <div><h2>Darstellung</h2><p>Automatisch folgt Home Assistant, sonst deinem System. Die Auswahl gilt für diesen Browser.</p></div>
-      <label>Farbschema<select id="theme">
-        <option value="auto">Automatisch</option>
-        <option value="light">Hell</option>
-        <option value="dark">Dunkel</option>
-      </select></label>
-    </div>
+    </details>
+    <details>
+      <summary>Zeitplan</summary>
+      <div class="setting">
+        <div><p>Die Kontrolle entfällt, sobald der Vormonat vorliegt. Wähle dafür einen späteren Tag im selben Monat.</p>
+        </div>
+        <form id="schedule">
+          <label class="check"><input id="enabled" type="checkbox"> Automatisch synchronisieren</label>
+          <div class="fields">
+            <label>Abruftag<input id="regular" type="number" min="1" max="27" required></label>
+            <label>Kontrolltag<input type="number" id="check" min="2" max="28" required></label>
+          </div>
+          <p id="dayError" role="alert"></p>
+          <label>Uhrzeit<input type="time" id="time" required></label>
+          <label>Zeitzone<input id="zone" required></label>
+          <button>Zeitplan speichern</button>
+          <p role="status"></p>
+        </form>
+      </div>
+    </details>
     <details id="errorLog"><summary id="errorHeading">Fehlerprotokoll</summary><div id="errors"></div></details>
+    <h2>Verbrauch</h2>
+    <details>
+      <summary>Tarif und Tarifwechsel</summary>
+      <div class="setting">
+        <div><h3>Grundtarif</h3>
+          <p id="baseValidity"></p>
+          <p>Auch bei 0 kWh zählt der Grundpreis. Die Schätzung ersetzt keine Abrechnung.</p>
+          <p id="costAccess">Mit Leserecht für den Monatsverbrauch sind auch der Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge und die Differenz abrufbar.</p>
+          <button class="link" id="openChange" aria-controls="tariffChange">Tarifwechsel eintragen</button>
+        </div>
+        <form id="tariff">
+          <div class="fields">
+            <label>Arbeitspreis (ct/kWh)<input inputmode="decimal" id="price_ct" required></label>
+            <label>Grundpreis (€/Monat)<input inputmode="decimal" id="base_eur" required></label>
+          </div>
+          <p id="priceError" role="alert"></p>
+          <div class="actions">
+            <button type="submit">Tarif speichern</button>
+            <button type="button" class="danger" id="removePrice">Tarif entfernen</button>
+          </div>
+          <p role="status"></p>
+        </form>
+      </div>
+      <div class="setting">
+        <div>
+          <h3 id="changeHeading" tabindex="-1">Tarifwechsel</h3>
+          <p>Die Preise gelten ab dem gewählten Monat bis zum nächsten Wechsel. Du kannst auch ohne Grundtarif beginnen.</p>
+          <div id="changeList"></div>
+        </div>
+        <form id="tariffChange" aria-labelledby="changeHeading" novalidate>
+          <div class="fields">
+            <label>Gültig ab<select id="changeMonth"></select></label>
+            <label>Jahr<select id="changeYear"></select></label>
+          </div>
+          <div class="fields">
+            <label>Arbeitspreis (ct/kWh)<input inputmode="decimal" id="changePrice" required></label>
+            <label>Grundpreis (€/Monat)<input inputmode="decimal" id="changeBase" required></label>
+          </div>
+          <p id="changeError" role="alert"></p>
+          <div class="actions">
+            <button type="submit">Wechsel speichern</button>
+            <button type="button" class="danger" id="removeChange" hidden>Wechsel entfernen</button>
+          </div>
+          <p role="status"></p>
+        </form>
+      </div>
+    </details>
+    <details>
+      <summary id="paymentHeading">Gezahlte Abschläge</summary>
+      <div class="setting">
+        <div>
+          <p>Trage pro Monat den tatsächlich gezahlten Betrag in Euro ein. Bei keiner Zahlung trägst du 0 ein. Unbekannte Beträge bleiben leer.</p>
+          <p>Zum Entfernen das Feld leeren und speichern.</p>
+          <p>Wer den Monatsverbrauch lesen darf, sieht die Summe und die Differenz zu den geschätzten Kosten.</p>
+        </div>
+        <form id="payments" aria-labelledby="paymentHeading" novalidate>
+          <label>Zahlungsjahr<select id="paymentYear"></select></label>
+          <div id="paymentFields"></div>
+          <p id="paymentError" role="alert"></p>
+          <div class="actions">
+            <button type="submit" id="savePayments">Abschläge speichern</button>
+            <button type="button" class="link" id="toReport">Zum Verbrauch</button>
+          </div>
+          <p role="status"></p>
+        </form>
+      </div>
+    </details>
+    <details>
+      <summary>Wetterstation</summary>
+      <div class="setting">
+        <div>
+          <p>Vergleiche den Verbrauch bei gleichem Wetter. Der Deutsche Wetterdienst erhält beim Laden deine öffentliche IP-Adresse und die angefragten Monate. Deine Wohnadresse, deine Stationswahl und deinen Verbrauch senden wir nicht an den Wetterdienst.</p>
+          <p id="weatherPrivacy">Wer den Monatsverbrauch lesen darf, sieht auch die Gradtage und kann daraus auf deine Region schließen.</p>
+        </div>
+        <form id="weatherForm">
+          <p id="stationStatus"></p>
+          <button type="button" class="secondary" id="loadStations">Stationen laden</button>
+          <div id="stationPicker" hidden>
+            <label>Name oder Kennung<input type="search" id="stationFilter" autocomplete="off"></label>
+            <label>Wetterstation<select id="station"></select></label>
+            <p id="stationName"></p>
+            <p>Mit dem Speichern startet der automatische Abruf für bis zu fünf Jahre. Beim Wechsel werden die bisherigen Wetterdaten gelöscht.</p>
+            <button id="saveStation">Station speichern</button>
+          </div>
+          <div class="actions" id="weatherActions">
+            <button type="button" class="secondary" id="refreshWeather">Wetterdaten aktualisieren</button>
+            <button type="button" class="link" id="disableWeather">Wetterbereinigung ausschalten</button>
+          </div>
+          <p role="status"></p>
+        </form>
+      </div>
+    </details>
+    <h2>Home Assistant und Darstellung</h2>
+    <details>
+      <summary>Sensoren für Home Assistant</summary>
+      <div class="setting" id="sensors">
+        <div>
+          <p id="importResult"></p>
+          <p id="cardHint" hidden>Mit aktiviertem Monatsverbrauch kannst du die Karte hinzufügen. Wähle im Dashboard „Bearbeiten → Karte hinzufügen → Nach Karte → BRUNATA Connect“.</p>
+        </div>
+        <div id="devicePanel">
+          <p id="deviceState" role="status" tabindex="-1"></p>
+          <div class="actions" id="deviceActions">
+            <button id="discover">Verbindung starten</button>
+            <a id="integrations" href="/config/integrations/dashboard" target="_blank" rel="noopener noreferrer">Geräte &amp; Dienste öffnen</a>
+            <button class="secondary" id="finishSetup">Ohne Sensorauswahl zum Verbrauch</button>
+          </div>
+          <details id="deviceHelp" hidden>
+            <summary>Kein Tab offen oder Integration fehlt?</summary>
+            <p>Öffne „Geräte &amp; Dienste“ und richte BRUNATA Connect unter „Entdeckt“ ein. Fehlt der Eintrag, suche über „Integration hinzufügen“ nach BRUNATA Connect.</p>
+            <p id="install">Falls die Integration fehlt, installiere sie über den Marketplace oder manuell.</p>
+            <div class="actions" id="installLinks">
+              <a target="_blank" rel="noopener noreferrer"
+                href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&amp;repository=brunata-connect&amp;category=integration">Im Marketplace öffnen</a>
+              <a target="_blank" rel="noopener noreferrer"
+                href="https://github.com/aliko100/brunata-connect/blob/main/brunata_connect/DOCS.md#manuelle-installation-der-integration">Manuelle Installation</a>
+            </div>
+          </details>
+        </div>
+      </div>
+    </details>
+    <details>
+      <summary>Benachrich<wbr>tigungen</summary>
+      <div class="setting">
+        <div>
+          <p>Mit einer aktuellen, verbundenen Integration erscheinen Hinweise in der Glocke von Home Assistant. Alle Nutzer können sie sehen. Sie enthalten keine Messwerte oder Geldbeträge.</p>
+        </div>
+        <form id="notifications">
+          <label class="check"><input type="checkbox" id="notifyReadings"> Neue Messmonate nach dem Erstimport melden</label>
+          <label class="check"><input type="checkbox" id="notifyErrors"> Zwei fehlgeschlagene Abrufe in Folge oder eine pausierte Anmeldung melden</label>
+          <p>Eine bereits pausierte Anmeldung wird beim Einschalten einmal gemeldet.</p>
+          <button id="saveNotifications">Hinweise speichern</button>
+          <p role="status"></p>
+        </form>
+      </div>
+    </details>
+    <details>
+      <summary>Farbschema</summary>
+      <div class="setting">
+        <div><p>Automatisch folgt Home Assistant, sonst deinem System. Die Auswahl gilt für diesen Browser.</p></div>
+        <label>Farbschema<select id="theme">
+          <option value="auto">Automatisch</option>
+          <option value="light">Hell</option>
+          <option value="dark">Dunkel</option>
+        </select></label>
+      </div>
+    </details>
   </section>
 </main>
 </body>

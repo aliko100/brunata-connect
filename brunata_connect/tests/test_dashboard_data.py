@@ -41,6 +41,26 @@ class DashboardData(AioHTTPTestCase):
         result = await self.client.get(ROUTE + "?view=dashboard", headers=HEADERS)
         self.assertEqual(result.status, 401)
 
+    async def test_weather_only_exposes_degree_days_for_measured_months(self):
+        db = self.service.db
+        self.assertIsNone((await self.dashboard()).get("weather"))
+        db.save({("2026-01", False): 12, ("2026-02", False): 0}, "2026-03-16", "manual")
+        db.put(weather={
+            "id": "45678", "name": "Private Station", "updated_at": "2026-03-02T00:00:00+00:00",
+            "months": {
+                "2026-01": {"value": 415.7}, "2026-02": {"value": 0},
+                "2026-03": {"value": 100}, "2025-01": {"value": 200},
+            },
+        })
+        self.assertNotIn("weather", await (await self.client.get(ROUTE, headers=HEADERS)).json())
+        self.assertEqual((await self.dashboard())["weather"], {
+            "source": "DWD CDC", "method": "VDI 3807 20/15", "status": "ok",
+            "updated_at": "2026-03-02T00:00:00+00:00",
+            "monthly_degree_days": {"2026-01": 415.7, "2026-02": 0},
+        })
+        db.put(calendar_version=0)
+        self.assertIsNone((await self.dashboard()).get("weather"))
+
     async def test_explicit_view_has_no_tariff_or_credentials_and_honors_cutoff(self):
         self.service.db.save(
             {
