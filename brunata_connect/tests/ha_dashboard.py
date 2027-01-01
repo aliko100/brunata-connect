@@ -1,6 +1,7 @@
 """Run real HA WebSocket permission and card billing checks on loopback only."""
 
 import asyncio
+import json
 import shutil
 import tempfile
 from datetime import UTC, datetime
@@ -14,6 +15,7 @@ from homeassistant import config_entries, core
 from homeassistant.auth import auth_manager_from_config
 from homeassistant.auth.const import GROUP_ID_READ_ONLY
 from homeassistant.components import persistent_notification, websocket_api
+from homeassistant.helpers import storage
 from homeassistant.setup import async_setup_component
 
 from app.server import Connect, create
@@ -107,8 +109,44 @@ async def check_notices(hass, entry, service):
         assert len(changes) == 1
         kind, cleared, _ = changes.pop()
         assert kind == persistent_notification.UpdateType.REMOVED and cleared == error
+
+        # If HA unloads the integration before the next poll, it still gets
+        # one chance to persist the dismissed event before the next setup.
+        await fail_delivery_write(entry, db, "2025-11", silent=True)
+        assert len(changes) == 1 and changes[0][1] == notice
+        persistent_notification.async_dismiss(hass, notice)
+        changes.clear()
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert not changes, "Dismissed event returned after failed save and reload"
+        assert entry.runtime_data.last_update_success
+        assert entry.runtime_data.data["last_month"] == 55
+
+        # Leave a new event pending, then stop Core without another poll.
+        await fail_delivery_write(entry, db, "2025-10", silent=False)
+        assert len(changes) == 1 and changes[0][1] == notice
+        persistent_notification.async_dismiss(hass, notice)
+        return f"brunata_connect_{entry.entry_id}_notices", db.get("notice_readings")
     finally:
         unsubscribe()
+
+
+async def fail_delivery_write(entry, db, month, *, silent):
+    original = storage.Store.async_save
+    failed = []
+
+    async def fail_once(store, data):
+        if store.key == f"brunata_connect_{entry.entry_id}_notices" and not failed:
+            failed.append(True)
+            if not silent:
+                raise OSError("Temporary storage failure")
+            return
+        await original(store, data)
+
+    db.save({(month, False): 12}, NOW.isoformat(), "history")
+    with patch.object(storage.Store, "async_save", fail_once):
+        await entry.runtime_data.async_refresh()
+    assert failed and entry.runtime_data.last_update_success
 
 
 async def check_save_retry(hass, entry_id, error):
@@ -177,10 +215,10 @@ async def exercise(hass, app, service):
         await hass.async_block_till_done()
         assert entry.state is config_entries.ConfigEntryState.LOADED
         await check_readers(hass, app.session, f"http://{LOCAL}:{port}")
-        await check_notices(hass, entry, service)
         await check_save_retry(hass, "retry", OSError)
         # Core logs some write failures internally and returns normally.
         await check_save_retry(hass, "silent", None)
+        return await check_notices(hass, entry, service)
 
 
 async def main():
@@ -203,9 +241,11 @@ async def main():
         async with TestClient(server) as app:
             try:
                 async with asyncio.timeout(45):
-                    await exercise(hass, app, service)
+                    key, reading = await exercise(hass, app, service)
             finally:
                 await hass.async_stop(force=True)
+        stored = json.loads((Path(temp) / ".storage" / key).read_text())
+        assert stored["data"] == {"readings": reading, "errors": None}, "Stop lost pending delivery"
     print("WebSocket permissions, billing and persistent notifications OK")
 
 

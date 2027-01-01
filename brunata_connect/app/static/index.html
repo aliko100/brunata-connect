@@ -162,12 +162,12 @@
       <div class="setting" id="access">
         <div>
           <p id="loginIntro">Melde dich bei BRUNATA Köln/Hürth an. Die App speichert deinen Zugang lokal und lädt deine Monatswerte. Danach wählst du die Sensoren in Home Assistant aus.</p>
-          <p id="loginSettings">BRUNATA Köln/Hürth. Die App speichert deine Zugangsdaten lokal. Beim Testen wird nichts gespeichert.</p>
+          <p id="loginSettings">BRUNATA Köln/Hürth. Die App speichert deine Zugangsdaten lokal. Ein Test übernimmt keine neuen Zugangsdaten.</p>
         </div>
         <form id="portal">
           <label>E-Mail oder Benutzername<input id="email" autocomplete="username" required></label>
-          <label>Passwort<input type="password" id="password" autocomplete="current-password"></label>
-          <p id="pwHint">Leer lassen, um das gespeicherte Passwort zu behalten.</p>
+          <label>Passwort<input type="password" id="password" autocomplete="current-password" aria-describedby="pwHint"></label>
+          <p id="pwHint"></p>
           <div class="actions">
             <button id="save">Speichern</button>
             <button class="secondary" id="test">Verbindung testen</button>

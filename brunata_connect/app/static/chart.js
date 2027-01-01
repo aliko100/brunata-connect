@@ -41,6 +41,7 @@
   function column(item, prior, ceiling) {
     const bar = element('span', 'column ' + item.kind + (prior ? ' prior' : ''))
     bar.style.height = ((item.value ?? 0) / ceiling * 100) + '%'
+    if (item.small) bar.classList.add('small-value')
     if (item.value === 0) bar.classList.add('zero')
     return bar
   }
@@ -104,13 +105,13 @@
       <div class="chart-legend"></div>
       <div class="chart-plot">
         <div class="chart-axis"></div>
-        <div id="bars"><span class="month-prompt">Monat wählen</span></div>
+        <div id="bars" role="group" aria-label="Monat wählen mit den Pfeiltasten links und rechts"><span class="month-prompt">Monat wählen</span></div>
       </div>
       <div class="chart-reader">
         <button type="button" aria-label="Vorheriger Monat">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
         </button>
-        <div role="tooltip" aria-live="polite"></div>
+        <div role="tooltip" aria-live="polite" aria-atomic="true"></div>
         <span class="chart-hint" hidden>Wähle einen Monat für Details.</span>
         <button type="button" aria-label="Nächster Monat">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
@@ -135,7 +136,10 @@
       displayed = index
       if (!preview) {
         selected = index
-        buttons.forEach((button, i) => button.tabIndex = i === index ? 0 : -1)
+        buttons.forEach((button, i) => {
+          button.tabIndex = i === index ? 0 : -1
+          button.setAttribute('aria-current', String(i === index))
+        })
       }
       const { name, current, previous } = rows[index]
       buttons.forEach((button, i) => button.classList.toggle('selected', i === index))
@@ -148,8 +152,13 @@
       tip.hidden = false
     }
 
-    back.onclick = () => show((selected + 11) % 12)
-    next.onclick = () => show((selected + 1) % 12)
+    // Only explicit choices pin the year. A mouse preview alone still follows new data.
+    function chooseMonth(index) {
+      manual = true
+      show(index)
+    }
+    back.onclick = () => chooseMonth((selected + 11) % 12)
+    next.onclick = () => chooseMonth((selected + 1) % 12)
     const buttons = names.map((name, index) => {
       const button = element('button')
       button.type = 'button'
@@ -159,14 +168,14 @@
       button.onpointerleave = event => {
         if (event.pointerType === 'mouse' && !tip.hidden && selected !== index) show(selected)
       }
-      button.onfocus = button.onclick = () => show(index)
+      button.onfocus = button.onclick = () => chooseMonth(index)
       button.onkeydown = event => {
         const destination = {
           ArrowLeft: (index + 11) % 12, ArrowRight: (index + 1) % 12, Home: 0, End: 11
         }[event.key]
         if (typeof destination !== 'number') return
         event.preventDefault()
-        if (destination === index) show(index)
+        if (destination === index) chooseMonth(index)
         else buttons[destination].focus()
       }
       bars.append(button)
@@ -205,8 +214,17 @@
       const legend = find('.chart-legend')
       legend.replaceChildren()
       comparison(report, legend, rows, y, prior, status)
-      if (readings.some(item => item.kind === 'forecast')) legend.append(keyItem('forecast', 'Prognose'))
-      if (readings.some(item => item.value === 0)) legend.append(keyItem('zero', '0 kWh'))
+      // At 11rem plot height, 1% is less than two CSS pixels at the default font size.
+      for (const item of readings) item.small = item.value > 0 && item.value < step * 4 / 100
+      if (readings.some(item => item.kind === 'forecast' && item.value > 0 && !item.small)) {
+        legend.append(keyItem('forecast', 'Prognose'))
+      }
+      if (readings.some(item => item.small && item.kind === 'actual')) legend.append(keyItem('small-value actual', 'Kleiner Messwert'))
+      if (readings.some(item => item.small && item.kind === 'forecast')) legend.append(keyItem('small-value forecast', 'Kleine Prognose'))
+      if (readings.some(item => item.kind === 'actual' && item.value === 0)) legend.append(keyItem('zero', '0 kWh'))
+      if (readings.some(item => item.kind === 'forecast' && item.value === 0)) {
+        legend.append(keyItem('zero forecast', '0 kWh (Prognose)'))
+      }
       if (readings.some(item => item.kind === 'missing')) legend.append(keyItem('missing', 'Fehlt'))
       if (readings.some(item => item.kind === 'open')) legend.append(keyItem('open', 'Offen'))
 
@@ -269,7 +287,8 @@
         charts.delete(host)
         return
       }
-      const current = manual && years.includes(primaryYear) ? primaryYear : years[0]
+      if (!years.includes(primaryYear)) manual = false
+      const current = manual ? primaryYear : years[0]
       const prior = manual && years.includes(comparisonYear) && comparisonYear !== current
         ? comparisonYear : years.find(y => y !== current)
       const reset = year.value !== current

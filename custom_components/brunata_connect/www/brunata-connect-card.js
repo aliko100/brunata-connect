@@ -307,8 +307,20 @@ button {border:1px solid transparent; padding:var(--space-2) var(--space-4); col
   aspect-ratio: 1;
   background: var(--surface);
 }
+/* The triangle marks presence. It does not change the scaled column height. */
+#chart .sample:is(.small-value,.zero) { background: none; box-shadow: none }
+#chart .small-value::after {
+  content: "";
+  width: min(9px, 100%);
+  height: 7px;
+  background: var(--ink-series);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+#bars .small-value::after { position: absolute; bottom: 0 }
+#chart .small-value.forecast::after { clip-path: polygon(0 0, 100% 0, 50% 100%) }
 #chart .zero::after { border: 2px solid currentColor; border-radius: 50% }
 #chart .forecast.zero::after { border-style: dashed }
+#chart .sample.zero::after { width: 12px; height: 12px }
 #chart .missing::after {
   background: linear-gradient(45deg, transparent 40%, currentColor 40% 60%, transparent 60%),
               linear-gradient(-45deg, transparent 40%, currentColor 40% 60%, transparent 60%);
@@ -323,6 +335,10 @@ button {border:1px solid transparent; padding:var(--space-2) var(--space-4); col
   padding-top: .25rem;
 }
 #bars .selected .month-label { color: var(--accent); font-weight: 700 }
+#bars button[aria-current=true] .month-label {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
 .chart-reader, #chart [role=tooltip]:not([hidden]) {
   display: flex;
   justify-content: center;
@@ -449,7 +465,7 @@ button {border:1px solid transparent; padding:var(--space-2) var(--space-4); col
     background: Canvas;
     box-shadow: inset 0 0 0 1px CanvasText;
   }
-  #bars .selected .month-label { text-decoration: underline }
+  #bars .selected .month-label { color: CanvasText }
 }
 @container chart (max-width: 13rem) {
   #bars button { grid-column: span 4 }
@@ -508,6 +524,7 @@ const drawChart = ((window) => {
   function column(item, prior, ceiling) {
     const bar = element('span', 'column ' + item.kind + (prior ? ' prior' : ''))
     bar.style.height = ((item.value ?? 0) / ceiling * 100) + '%'
+    if (item.small) bar.classList.add('small-value')
     if (item.value === 0) bar.classList.add('zero')
     return bar
   }
@@ -571,13 +588,13 @@ const drawChart = ((window) => {
       <div class="chart-legend"></div>
       <div class="chart-plot">
         <div class="chart-axis"></div>
-        <div id="bars"><span class="month-prompt">Monat wählen</span></div>
+        <div id="bars" role="group" aria-label="Monat wählen mit den Pfeiltasten links und rechts"><span class="month-prompt">Monat wählen</span></div>
       </div>
       <div class="chart-reader">
         <button type="button" aria-label="Vorheriger Monat">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
         </button>
-        <div role="tooltip" aria-live="polite"></div>
+        <div role="tooltip" aria-live="polite" aria-atomic="true"></div>
         <span class="chart-hint" hidden>Wähle einen Monat für Details.</span>
         <button type="button" aria-label="Nächster Monat">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
@@ -602,7 +619,10 @@ const drawChart = ((window) => {
       displayed = index
       if (!preview) {
         selected = index
-        buttons.forEach((button, i) => button.tabIndex = i === index ? 0 : -1)
+        buttons.forEach((button, i) => {
+          button.tabIndex = i === index ? 0 : -1
+          button.setAttribute('aria-current', String(i === index))
+        })
       }
       const { name, current, previous } = rows[index]
       buttons.forEach((button, i) => button.classList.toggle('selected', i === index))
@@ -615,8 +635,13 @@ const drawChart = ((window) => {
       tip.hidden = false
     }
 
-    back.onclick = () => show((selected + 11) % 12)
-    next.onclick = () => show((selected + 1) % 12)
+    // Only explicit choices pin the year. A mouse preview alone still follows new data.
+    function chooseMonth(index) {
+      manual = true
+      show(index)
+    }
+    back.onclick = () => chooseMonth((selected + 11) % 12)
+    next.onclick = () => chooseMonth((selected + 1) % 12)
     const buttons = names.map((name, index) => {
       const button = element('button')
       button.type = 'button'
@@ -626,14 +651,14 @@ const drawChart = ((window) => {
       button.onpointerleave = event => {
         if (event.pointerType === 'mouse' && !tip.hidden && selected !== index) show(selected)
       }
-      button.onfocus = button.onclick = () => show(index)
+      button.onfocus = button.onclick = () => chooseMonth(index)
       button.onkeydown = event => {
         const destination = {
           ArrowLeft: (index + 11) % 12, ArrowRight: (index + 1) % 12, Home: 0, End: 11
         }[event.key]
         if (typeof destination !== 'number') return
         event.preventDefault()
-        if (destination === index) show(index)
+        if (destination === index) chooseMonth(index)
         else buttons[destination].focus()
       }
       bars.append(button)
@@ -672,8 +697,17 @@ const drawChart = ((window) => {
       const legend = find('.chart-legend')
       legend.replaceChildren()
       comparison(report, legend, rows, y, prior, status)
-      if (readings.some(item => item.kind === 'forecast')) legend.append(keyItem('forecast', 'Prognose'))
-      if (readings.some(item => item.value === 0)) legend.append(keyItem('zero', '0 kWh'))
+      // At 11rem plot height, 1% is less than two CSS pixels at the default font size.
+      for (const item of readings) item.small = item.value > 0 && item.value < step * 4 / 100
+      if (readings.some(item => item.kind === 'forecast' && item.value > 0 && !item.small)) {
+        legend.append(keyItem('forecast', 'Prognose'))
+      }
+      if (readings.some(item => item.small && item.kind === 'actual')) legend.append(keyItem('small-value actual', 'Kleiner Messwert'))
+      if (readings.some(item => item.small && item.kind === 'forecast')) legend.append(keyItem('small-value forecast', 'Kleine Prognose'))
+      if (readings.some(item => item.kind === 'actual' && item.value === 0)) legend.append(keyItem('zero', '0 kWh'))
+      if (readings.some(item => item.kind === 'forecast' && item.value === 0)) {
+        legend.append(keyItem('zero forecast', '0 kWh (Prognose)'))
+      }
       if (readings.some(item => item.kind === 'missing')) legend.append(keyItem('missing', 'Fehlt'))
       if (readings.some(item => item.kind === 'open')) legend.append(keyItem('open', 'Offen'))
 
@@ -736,7 +770,8 @@ const drawChart = ((window) => {
         charts.delete(host)
         return
       }
-      const current = manual && years.includes(primaryYear) ? primaryYear : years[0]
+      if (!years.includes(primaryYear)) manual = false
+      const current = manual ? primaryYear : years[0]
       const prior = manual && years.includes(comparisonYear) && comparisonYear !== current
         ? comparisonYear : years.find(y => y !== current)
       const reset = year.value !== current
@@ -954,8 +989,10 @@ class BrunataConnectCard extends HTMLElement {
     return {
       schema: [
         {name:'title', selector:{text:{}}},
-        ...Object.keys(options).map(name => ({name, default:options[name], selector: name === 'chart_view'
-          ? {select:{options:views, mode:'dropdown'}} : {boolean:{}}}))
+        ...Object.entries(options).map(([name, value]) => name === 'chart_view'
+          ? {name, default:value, selector:{select:{options:views, mode:'dropdown'}},
+              visible:{field:'show_chart', operator:'not_eq', value:false}}
+          : {name, default:value, selector:{boolean:{}}})
       ],
       computeLabel: field => labels[field.name]
     }

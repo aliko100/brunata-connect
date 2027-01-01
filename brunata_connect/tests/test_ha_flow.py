@@ -67,6 +67,7 @@ def load_component():
             "aiohasupervisor",
             "homeassistant",
             "homeassistant.core",
+            "homeassistant.loader",
             "homeassistant.exceptions",
             "homeassistant.const",
             "homeassistant.helpers",
@@ -84,6 +85,8 @@ def load_component():
     modules["probatio"].Schema = dict
     modules["probatio"].Required = lambda name, default=(): (name, tuple(default))
     modules["homeassistant.core"].callback = lambda fn: fn
+    modules["homeassistant.loader"].async_get_loaded_integration.return_value.version = "1.0.0-RC1"
+    modules["homeassistant.exceptions"].HomeAssistantError = RuntimeError
     modules["homeassistant"].config_entries.SOURCE_IGNORE = "ignore"
     modules["homeassistant"].config_entries.SOURCE_USER = "user"
     modules["homeassistant.data_entry_flow"].UnknownFlow = LookupError
@@ -249,6 +252,7 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
             done = await self.flow.async_step_prepare()
             self.assertEqual(done["type"], "progress_done")
             prepare.assert_awaited_once()
+            self.assertEqual(prepare.await_args.kwargs["integration_version"], "1.0.0-RC1")
             if not error:
                 ready.assert_awaited_once_with(self.flow.hass, slug)
             return await getattr(self.flow, "async_step_" + done["next_step_id"])()
@@ -441,6 +445,7 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
         component.DataUpdateCoordinator.return_value.async_config_entry_first_refresh = AsyncMock()
         entry = SimpleNamespace(
             entry_id="test",
+            async_on_unload=MagicMock(),
             data={"host": HOST, "token": "b" * 32},
             options={"sensors": ["sync_at"], "token": TOKEN},
         )
@@ -448,6 +453,48 @@ class SensorFlow(unittest.IsolatedAsyncioTestCase):
         hass.config_entries.async_update_entry.assert_called_once_with(
             entry, data={"host": HOST, "token": TOKEN}, options={"sensors": ["sync_at"]}
         )
+
+    async def test_failed_notification_save_retries_on_unload_or_stop_without_replay(self):
+        hass = self.flow.hass
+        hass.config_entries.async_forward_entry_setups = AsyncMock()
+        coordinator = component.DataUpdateCoordinator
+        coordinator.return_value.async_config_entry_first_refresh = AsyncMock()
+        events = {"readings": "b" * 32, "errors": None}
+        self.response.json.side_effect = lambda: {**VALUES, "notices": events}
+        for boundary in ("reload", "stop"):
+            for failure in ("silent", "raised"):
+                with self.subTest(boundary=boundary, failure=failure):
+                    callbacks = []
+                    unsub = MagicMock(return_value=None)
+                    hass.bus.async_listen_once.return_value = unsub
+                    entry = SimpleNamespace(
+                        entry_id="delivery", data={"host": HOST, "token": TOKEN},
+                        options={}, async_on_unload=callbacks.append,
+                    )
+                    store = modules["homeassistant.helpers"].storage.Store.return_value
+                    store.async_save = AsyncMock(side_effect=[
+                        None if failure == "silent" else OSError(), None,
+                    ])
+                    store.async_load = AsyncMock(side_effect=(
+                        [None, None, events] if failure == "silent" else [None, events]
+                    ))
+                    notices = modules["homeassistant.components"].persistent_notification
+                    notices.async_create.reset_mock()
+                    await component.async_setup_entry(hass, entry)
+                    poll = coordinator.call_args.kwargs["update_method"]
+                    self.assertEqual(await poll(), VALUES)
+                    store.async_save.assert_awaited_once_with(events)
+                    if boundary == "stop":
+                        stop = hass.bus.async_listen_once.call_args.args[1]
+                        await stop(None)
+                    else:
+                        for callback in reversed(callbacks):
+                            if result := callback():
+                                await result
+                        unsub.assert_called_once()
+                    self.assertEqual(store.async_save.await_count, 2)
+                    self.assertEqual(store.async_save.await_args.args, (events,))
+                    notices.async_create.assert_called_once()
 
     async def test_unselected_entities_leave_the_registry(self):
         registry = sensor.er

@@ -2,8 +2,12 @@
 
 from collections.abc import Awaitable, Callable
 
+from aiohttp import ClientError
+
 from .diagnostics import log
 from .monthly import FormatError, MonthlyPage, absolute_kwh, decode_chart, period
+
+TRANSIENT_SERVER_ERRORS = (500, 502, 503, 504)
 
 # The transport owns its destination, session, redirect policy and response lifetime.
 GetPage = Callable[[dict[str, str], bool], Awaitable[tuple[int, str]]]
@@ -29,6 +33,8 @@ async def read_months(fetch_page: GetPage, history, *, years=()):
         log.info("HTTP %s Status=%d", "Monatsdaten" if ajax else "Auswahlseite", status)
         if status in (401, 403):
             raise AuthError
+        if status in TRANSIENT_SERVER_ERRORS:
+            raise ClientError()
         if status != 200:
             raise FormatError("http_status")
         doc = MonthlyPage()

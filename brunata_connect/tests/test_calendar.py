@@ -96,3 +96,11 @@ class CalendarTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(db.needs_repair)
             self.assertEqual(db.months(False), {"2025-01": 10})
             self.assertIsNone(db.payload(datetime.now().date()))
+
+    def test_missing_actual_does_not_restore_stale_forecast(self):
+        db = Store(":memory:")
+        self.addCleanup(db.conn.close)
+        db.save({("2024-01", False): 0}, "2024-02-16", "auto")
+        db.save({("2024-01", False): None, ("2024-01", True): 20}, "2024-03-16", "auto")
+        self.assertEqual(db.months(False), {"2024-01": 0})
+        self.assertEqual(db.months(True), {})

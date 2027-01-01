@@ -1,5 +1,11 @@
 # Prüfprotokoll
 
+## App und Integration 1.0.0-RC1 · 1. Januar 2027
+
+Im [Test von 0.9.1 bis 1.0.0-RC1](docs/qa/2027-01-01-stabilisierung-rc1.md) bestanden beim Kandidaten 257 Python- und 124 JavaScript-Tests. Der direkte Wechsel von 0.9.0, beide Reihenfolgen beim getrennten Update sowie die Kette über alle vier Zwischenversionen liefen in isolierten Home-Assistant-Profilen durch. Nach dem Wiederherstellen der gemeinsamen Testarchive stimmten Geräte, Einstellungen und Messwerte mit dem jeweiligen Sicherungszeitpunkt überein. Auch der direkte Wechsel von 0.5.1 mit anschließendem Neustart gelang.
+
+Die Browserprüfung umfasst 808 Aufnahmen zum Kandidaten und 24 pro Zwischenstand. Beide Linux-Images bestanden den Starttest und die Python-Suite, AMD64 unter Emulation. Die [Abnahme vor dem Dauerbetrieb](#abnahme-vor-dem-dauerbetrieb) bleibt offen.
+
 ## App und Integration 0.9.0 · 1. Januar 2027
 
 Die [Abnahme von 0.6.0 bis 0.9.0](docs/qa/2027-01-01-auswertung-090.md) enthält die Ergebnisse je Zwischenstand und den gemeinsamen Test von App, Integration und Lovelace-Karte. In 0.9.0 bestanden 221 Python- und 111 JavaScript-Tests. Der direkte Umstieg von 0.5.1 und die vier aufeinanderfolgenden Updates wurden in einer isolierten Home-Assistant-Instanz mit anschließendem Neustart geprüft. Beim getrennten Aktualisieren von App und Integration wurden beide Reihenfolgen durchgespielt.
@@ -59,11 +65,15 @@ python3.14 -m venv .venv/ha
 PYTHONPATH=. .venv/ha/bin/python -B tests/ha_core.py
 PYTHONPATH=. .venv/ha/bin/python -B tests/ha_core.py --discovery
 PYTHONPATH=. .venv/ha/bin/python -B tests/ha_dashboard.py
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py --restore /pfad/0.9.0
+PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py --restore /pfad/0.9.0 /pfad/0.9.1 /pfad/0.9.2 /pfad/0.9.3 /pfad/0.9.4
 PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py /pfad/0.5.1
 PYTHONPATH=. .venv/ha/bin/python -B tests/ha_upgrade.py /pfad/0.5.1 /pfad/0.6.0 /pfad/0.7.0 /pfad/0.8.0
 ```
 
 Portal und Supervisor sind simuliert. Die Prüfung verwendet eine temporäre Instanz mit eigener Geräte- und Entitätsverwaltung. Beim Upgrade starten die Serverversionen nacheinander mit demselben lokalen Datenbestand. Das Netzwerkmodul des alten Importers ist im Wiederholungstest ersetzt. Ein Abruf wäre ein Testfehler. Geprüft werden auch Abschläge, Tarifwechsel und die einmalige Zustellung einer neuen Meldung nach einem Neustart. Der WebSocket-Test prüft Leserecht und Verweigerung mit lokaler Authentifizierung. Er registriert den Kartenbefehl direkt, daher bleibt die tatsächliche Kartenanzeige Teil der visuellen Prüfung.
+
+Mit `--restore` sichert der Test vor dem Wechsel und nach dem ersten Start der Zielversion die geschlossene SQLite-Datei und den Core-Ordner `.storage` gemeinsam. Er verwendet die in der Core-Umgebung enthaltene Bibliothek `securetar` mit einem temporären Kennwort. Nach weiteren Messungen stellt er die beiden Stände in getrennten leeren Profilen wieder her. Neue Prozesse prüfen jeweils den passenden Code und Datenstand, die Identitäten und im Zielprofil die geschlossene Meldung. Das Testarchiv enthält nur die beiden Komponenten. Es ist kein einspielbares Supervisor-Backup.
 
 ### Visuelle Prüfung
 

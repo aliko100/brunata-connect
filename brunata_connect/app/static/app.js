@@ -222,9 +222,11 @@ function renderSetup(s, prev, action) {
 }
 
 function passwordPolicy() {
-  const keep = state?.setup === 'done' && state.email && state.email === el('email').value.trim()
+  const configured = state?.setup === 'done'
+  const keep = configured && !state.blocked && state.email && state.email === el('email').value.trim()
   el('password').required = !keep
-  el('pwHint').hidden = !keep
+  show('pwHint', configured && state.blocked ? 'Gib dein Passwort erneut ein und speichere den Zugang.' :
+    keep ? 'Leer lassen, um das gespeicherte Passwort zu behalten.' : '')
 }
 el('email').oninput = passwordPolicy
 
@@ -236,8 +238,9 @@ function updateButtons() {
   for (const id of ['email', 'password']) el(id).readOnly = state?.setup !== 'done' && writing
   for (const id of ['changeYear','changeMonth','paymentYear']) el(id).disabled = writing
   for (const button of el('changeList').querySelectorAll('button')) button.disabled = writing
-  el('manual').hidden = !state?.email || !state?.data || state.needs_repair
-  el('history').hidden = !state?.email
+  const canFetch = state?.email && !state.blocked
+  el('history').hidden = !canFetch
+  el('manual').hidden = !canFetch || !state.data || state.needs_repair
 }
 
 const pricePatterns = {
@@ -531,8 +534,8 @@ function render(s, action, edited, submitted) {
       el('email').value = s.email
       el('password').value = ''
     }
-    passwordPolicy()
   }
+  passwordPolicy()
   if (init) {
     clearValidation(el('schedule'))
     for (const [k,v] of Object.entries(s.settings)) el(k)[k === 'enabled' ? 'checked' : 'value'] = v
@@ -559,15 +562,18 @@ function render(s, action, edited, submitted) {
     (gaps.length > 3 ? ' und ' + (gaps.length - 3) + ' weitere' : ''))
   const alerts = []
   if (s.busy) alerts.push('Portal wird gelesen …')
-  if (s.sync_error && !s.blocked) alerts.push(s.sync_error)
-  if (s.blocked) alerts.push('Anmeldung fehlgeschlagen. Automatik gesperrt. Prüfe und speichere deinen Zugang erneut.')
-  if (s.needs_repair) alerts.push('Monatskorrektur ausstehend. Bitte Verlauf importieren.')
+  const loginError = s.sync_error || 'Anmeldung fehlgeschlagen. Prüfe deinen Benutzernamen und dein Passwort.'
+  if (s.blocked) alerts.push(loginError, 'Automatik gesperrt.')
+  else if (s.sync_error) {
+    // Saving clears the block but the last sync error survives until a successful import.
+    const previousLogin = s.sync_error.match(/^Anmeldung (?:unterbrochen|fehlgeschlagen)\./)
+    alerts.push(previousLogin ? 'Letzter Abruf · ' + previousLogin[0] : s.sync_error)
+  }
+  if (s.needs_repair && !s.blocked) alerts.push('Monatskorrektur ausstehend. Bitte Verlauf importieren.')
   if (!s.email && s.data) alerts.push('Zugang fehlt. Der gespeicherte Verlauf bleibt verfügbar.')
   if (prev?.busy && !s.busy && !testing && !alerts.length) alerts.push(s.message)
-  show('message', s.setup === 'done' ? alerts.join(' ') : s.blocked ?
-    'Anmeldung fehlgeschlagen. Prüfe deinen Benutzernamen und dein Passwort.' : '')
+  show('message', s.setup === 'done' ? alerts.join(' ') : s.blocked ? loginError : '')
   el('notice').classList.toggle('error', !!(s.sync_error || s.blocked || s.needs_repair))
-  el('manual').classList.toggle('secondary', !!s.blocked)
   el('fixLogin').hidden = s.setup !== 'done' || !(s.blocked || (!s.email && s.data))
   el('retry').hidden = true
   if (action === 'setup' || action === 'reset') feedback('portal', '')

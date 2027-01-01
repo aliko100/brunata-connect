@@ -19,7 +19,7 @@ from yarl import URL
 from . import __version__
 from .monthly import FormatError
 from .monthly_client import MAX_PAGE_BYTES
-from .monthly_http import AuthError
+from .monthly_http import TRANSIENT_SERVER_ERRORS, AuthError
 
 ORIGIN = "https://online.brunata-koeln.de"
 LOGIN = "/legacy/login"
@@ -154,6 +154,9 @@ async def _request(client, path, *, form=None):
             headers=headers,
             allow_redirects=False,
         ) as response:
+            # Only the public preflight is safe to repeat before login is confirmed.
+            if path == LOGIN and response.status in TRANSIENT_SERVER_ERRORS:
+                raise ClientError()
             if response.status in (401, 403):
                 raise AuthError()
             if response.status in (301, 302, 303, 307, 308):

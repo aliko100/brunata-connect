@@ -20,11 +20,14 @@ class ProvisionError(Exception):
         self.reason = reason
 
 
-def _compatible(version):
-    """Only stable releases supporting the first-run flow."""
+def _compatible(version, integration_version):
+    """Allow supported stable releases and only the loaded integration's own RC."""
+    if not isinstance(version, str):
+        return False
+    if re.fullmatch(r"[1-9][0-9]*\.[0-9]+\.[0-9]+-RC[1-9][0-9]*", version):
+        return version == integration_version
     return bool(
-        version
-        and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+        re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
         and tuple(map(int, version.split("."))) >= (0, 3, 1)
     )
 
@@ -56,9 +59,9 @@ def _catalog_entry(info):
     return True, apps[0] if apps else None
 
 
-async def _store_app(store):
+async def _store_app(store, integration_version):
     present, app = _catalog_entry(await store.info())
-    if app and _compatible(app.version_latest):
+    if app and _compatible(app.version_latest, integration_version):
         return app
     if present:
         # Supervisor has no per-repository refresh. Only refresh a stale catalog.
@@ -78,20 +81,20 @@ async def _store_app(store):
             await asyncio.sleep(POLL_INTERVAL)
         _, app = _catalog_entry(await store.info())
         if app:
-            if not _compatible(app.version_latest):
+            if not _compatible(app.version_latest, integration_version):
                 raise ProvisionError("update_required")
             return app
     raise ProvisionError("repository_failed")
 
 
-async def _start(addons, slug):
+async def _start(addons, slug, integration_version):
     for attempt in range(POLL_ATTEMPTS):
         if attempt:
             await asyncio.sleep(POLL_INTERVAL)
         app = await addons.addon_info(slug)
         if app.slug != slug or not app.ingress:
             raise ProvisionError("start_failed")
-        if not _compatible(app.version):
+        if not _compatible(app.version, integration_version):
             raise ProvisionError("update_required")
         if app.state == "started" and (app.ingress_url or "").startswith(
             "/api/hassio_ingress/"
@@ -114,7 +117,7 @@ async def _installed(addons):
     return None
 
 
-async def prepare(client) -> str:
+async def prepare(client, *, integration_version=None) -> str:
     """Reuse one installed app or install the pinned app and wait for Ingress."""
     from aiohasupervisor import SupervisorError
 
@@ -124,7 +127,7 @@ async def prepare(client) -> str:
         if not slug:
             reason = "repository_failed"
             async with asyncio.timeout(360):
-                app = await _store_app(client.store)
+                app = await _store_app(client.store, integration_version)
             # A user may have installed a local copy during the clone or build.
             reason = "install_failed"
             slug = await _installed(client.addons)
@@ -132,6 +135,13 @@ async def prepare(client) -> str:
                 if app.installed or not app.available:
                     raise ProvisionError(reason)
                 await client.store.addon_availability(SLUG)
+                # Supervisor installs by slug. Its catalog can change while we
+                # wait for availability, so check the current entry again.
+                _, latest = _catalog_entry(await client.store.info())
+                if not latest or latest.installed or not latest.available:
+                    raise ProvisionError(reason)
+                if not _compatible(latest.version_latest, integration_version):
+                    raise ProvisionError("update_required")
                 # aiohasupervisor disables its HTTP timeout during foreground builds.
                 async with asyncio.timeout(BUILD_TIMEOUT):
                     await client.store.install_addon(SLUG)
@@ -140,6 +150,6 @@ async def prepare(client) -> str:
                     raise ProvisionError(reason)
         reason = "start_failed"
         async with asyncio.timeout(100):
-            return await _start(client.addons, slug)
+            return await _start(client.addons, slug, integration_version)
     except (SupervisorError, TimeoutError):
         raise ProvisionError(reason) from None

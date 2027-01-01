@@ -36,14 +36,18 @@ def previous(day):
     return (day.replace(day=1) - timedelta(days=1)).isoformat()[:7]
 
 
+def scheduled_retry(db, due):
+    """Only the selected slot may use its saved retry budget."""
+    retry = db.get("retry")
+    return retry if due and retry and due[1] == retry["key"] else None
+
+
 def schedule(db, now):
     cfg = db.get("settings", DEFAULT)
     if not cfg["enabled"] or not db.get("login") or db.get("blocked"):
         return None
     local = now.astimezone(ZoneInfo(cfg["zone"]))
     retry = db.get("retry")
-    if retry:
-        return datetime.fromtimestamp(retry["at"], local.tzinfo), retry["key"]
     first = local.date().replace(day=1)
     dates = [
         (first - timedelta(days=1)).replace(day=1),
@@ -51,7 +55,7 @@ def schedule(db, now):
         (first + timedelta(days=32)).replace(day=1),
     ]
     values = db.months(False)
-    pending = []
+    pending = upcoming = None
     for month in dates:
         target = previous(month)
         for tag in ("regular", "check"):
@@ -63,7 +67,12 @@ def schedule(db, now):
             # Round-trip normalizes skipped wall times in spring.
             when = datetime.fromtimestamp(when.timestamp(), local.tzinfo)
             key = f"{month:%Y-%m}-{tag}"
-            if db.get(key) or (tag == "check" and target in values):
+            if tag == "check" and target in values:
+                continue
+            # Keep retries in their original slot, so a newer missed run wins.
+            if retry and retry["key"] == key:
+                when = datetime.fromtimestamp(retry["at"], local.tzinfo)
+            elif db.get(key):
                 continue
             if when.timestamp() < db.get("since", 0) or (
                 month < first and target in values
@@ -72,10 +81,11 @@ def schedule(db, now):
             if when.timestamp() <= now.timestamp():
                 if db.get("last_attempt", 0) >= when.timestamp():
                     continue
-                pending.append((when, key))
-            else:
-                return pending[-1] if pending else (when, key)
-    return pending[-1] if pending else None
+                pending = when, key
+            elif upcoming is None or when.timestamp() <= upcoming[0].timestamp():
+                # A catch-up retry can fall just after the next regular or check slot.
+                upcoming = when, key
+    return pending or upcoming
 
 
 class Store:
@@ -147,7 +157,7 @@ class Store:
         )
         return [m for m in months if start <= m <= end and m not in actual]
 
-    def save(self, data, at, mode):
+    def save(self, data, at, mode, *, closed_through=None):
         repair = self.needs_repair
         if repair and (mode != "history" or not self.covers_history(data)):
             raise ValueError("Incomplete calendar repair")
@@ -164,6 +174,14 @@ class Store:
             for (m, forecast), value in data.items():
                 datetime.strptime(m, "%Y-%m")
                 if value is None:
+                    continue
+                # A zone change can reopen a measured month. Keep its forecast
+                # up to date without replacing the measurement in the other zone.
+                if (
+                    forecast and not repair and m in before
+                    and (closed_through is None or m <= closed_through)
+                    and data.get((m, False)) is None
+                ):
                     continue
                 self.conn.execute(
                     "INSERT OR REPLACE INTO readings VALUES (?,?,?,?,?)",

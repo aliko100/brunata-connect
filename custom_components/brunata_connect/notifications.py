@@ -1,5 +1,6 @@
 """Deliver opt-in local HA notices. Never interpolate app data into shared text."""
 
+import asyncio
 import logging
 import re
 
@@ -21,6 +22,7 @@ class Delivery:
         self.store = storage.Store(hass, 1, self.prefix + "notices", atomic_writes=True)
         self.seen = None
         self.pending_save = False
+        self._save_lock = asyncio.Lock()
 
     async def update(self, events):
         # 0.5.1 and earlier omit this optional projection. Malformed input
@@ -47,15 +49,24 @@ class Delivery:
                         self.hass, message, title="BRUNATA Connect", notification_id=notice_id
                     )
                 self.pending_save = True
-            # A failed write must retry without replaying the notification.
             if self.pending_save:
                 self.seen = events.copy()
-                await self.store.async_save(self.seen)
-                # Core may log a write error without raising it to the caller.
-                self.pending_save = await self.store.async_load() != self.seen
+                await self.flush()
         except (OSError, HomeAssistantError):
             # A local storage failure must not make all sensors unavailable.
             _LOGGER.warning("Stand der BRUNATA-Hinweise konnte nicht gespeichert oder gelesen werden.")
+
+    async def flush(self, _event=None):
+        """Retry only the outstanding write at reload or shutdown, never the notice."""
+        async with self._save_lock:
+            if not self.pending_save:
+                return
+            try:
+                await self.store.async_save(self.seen)
+                # Core may log a write failure without raising it to the caller.
+                self.pending_save = await self.store.async_load() != self.seen
+            except (OSError, HomeAssistantError):
+                _LOGGER.warning("Stand der BRUNATA-Hinweise konnte nicht gespeichert werden.")
 
     async def remove(self):
         for key in _MESSAGES:

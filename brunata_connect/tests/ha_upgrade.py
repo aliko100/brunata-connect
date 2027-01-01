@@ -1,15 +1,18 @@
 """Restart real HA Core and a local SQLite app across source versions.
 
-Run python -B tests/ha_upgrade.py /path/to/051 from the
+Run python -B tests/ha_upgrade.py --restore /path/to/090 from the
 target's brunata_connect directory. Each argument is a repository root
 containing brunata_connect/app and custom_components/brunata_connect.
+The optional cold restore covers synthetic Core storage and app data only.
 """
 
 import argparse
 import asyncio
 import json
 import multiprocessing
+import secrets
 import sys
+import tarfile
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +25,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from securetar import SecureTarArchive
 
 DOMAIN = "brunata_connect"
 TOKEN = "a" * 32
@@ -34,6 +38,12 @@ PAYMENTS = {"2026-01": "32.00", "2026-02": "0.00", "2026-03": "40.00"}
 SETTINGS = {"enabled": False, "regular": 8, "check": 22, "time": "06:45", "zone": "Europe/Berlin"}
 FORECAST = {f"2026-{month:02}": 10 for month in range(3, 13)}
 LOGIN = {"email": "upgrade@example.org", "password": "fixture"}
+WEATHER = {
+    "id": "00001", "name": "Teststation", "updated_at": "2026-03-15T11:00:00+00:00",
+    "months": {"2026-01": {"value": 350}, "2026-02": {"value": 0}},
+}
+PREFERENCES = {"readings": False, "errors": True}
+BACKUP_PARTS = {"homeassistant.tar.gz": ".storage", "brunata_connect.tar.gz": "app.sqlite"}
 
 
 async def check(hass, app, first, snapshot, restarted=False):
@@ -152,6 +162,7 @@ async def stage(source, root, first):
         store.put(
             login=LOGIN, device_token=TOKEN, settings=SETTINGS,
             tariff=TARIFF, tariff_changes=CHANGES, payments=PAYMENTS,
+            weather=WEATHER, notifications=PREFERENCES,
         )
         readings = {(month, True): value for month, value in FORECAST.items()}
         readings.update({("2026-01", False): 125, ("2026-02", False): 0})
@@ -190,6 +201,12 @@ async def stage(source, root, first):
     store = Store(db)
     try:
         assert store.get("login") == LOGIN and store.get("device_token") == TOKEN
+        assert store.get("weather") == WEATHER
+        expected = (
+            {"readings": True, "errors": False}
+            if (root / "dismissed.txt").exists() else PREFERENCES
+        )
+        assert store.get("notifications") == expected
     finally:
         store.conn.close()
 
@@ -205,30 +222,80 @@ def run(source, root, first):
     asyncio.run(stage(source, root, first))
 
 
+def backup(root, archive, password):
+    """Use Core's archive library after all processes have closed the fixture."""
+    with SecureTarArchive(archive, "w", password=password) as outer:
+        for name, path in BACKUP_PARTS.items():
+            with outer.create_tar(name) as part:
+                part.add(root / path, arcname=path)
+
+
+def restore(archive, root, password):
+    """Read only the two components of the archive generated in this test."""
+    with SecureTarArchive(archive, "r", password=password) as outer:
+        for name in BACKUP_PARTS:
+            member = outer.tar.getmember(name)
+            assert outer.validate(member)
+            with (
+                outer.extract_tar(member) as stream,
+                tarfile.open(fileobj=stream, mode="r|gz") as part,
+            ):
+                part.extractall(root, filter="data")
+
+
+def run_stage(source, root, first):
+    component = root / "custom_components" / DOMAIN
+    component.parent.mkdir(exist_ok=True)
+    component.symlink_to(source.resolve() / "custom_components" / DOMAIN)
+    version = json.loads((component / "manifest.json").read_text())["version"]
+    process = multiprocessing.get_context("spawn").Process(
+        target=run, args=(source.resolve(), root, first)
+    )
+    process.start()
+    process.join(timeout=90)
+    if process.is_alive():
+        process.kill()
+        process.join()
+        raise SystemExit(f"Upgrade test timed out at {version}")
+    if process.exitcode:
+        raise SystemExit(f"Upgrade test failed at {version}")
+    component.unlink()
+    print(f"{version} OK (PID {process.pid})", flush=True)
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Assertions must be enabled")
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--restore", action="store_true", help="Also test rollback and recovery")
     parser.add_argument("previous", type=Path, nargs="+")
+    args = parser.parse_args()
     target = Path(__file__).resolve().parents[2]
-    sources = [*parser.parse_args().previous, target, target]
+    sources = [*args.previous, target, target]
     with tempfile.TemporaryDirectory() as temp:
-        root = Path(temp)
-        component = root / "custom_components" / DOMAIN
-        component.parent.mkdir()
+        root = Path(temp) / "live"
+        root.mkdir()
+        password = secrets.token_urlsafe(24)
+        checkpoints = []
         for index, source in enumerate(sources):
-            component.symlink_to(source.resolve() / "custom_components" / DOMAIN)
-            version = json.loads((component / "manifest.json").read_text())["version"]
-            process = multiprocessing.get_context("spawn").Process(
-                target=run, args=(source.resolve(), root, index == 0)
-            )
-            process.start()
-            process.join(timeout=90)
-            if process.is_alive():
-                process.kill()
-                process.join()
-                raise SystemExit(f"Upgrade test timed out at {version}")
-            if process.exitcode:
-                raise SystemExit(f"Upgrade test failed at {version}")
-            component.unlink()
-            print(f"{version} OK (PID {process.pid})", flush=True)
+            run_stage(source, root, index == 0)
+            if args.restore and index in (0, len(sources) - 2):
+                name = "rollback" if index == 0 else "recovery"
+                archive = Path(temp) / (name + ".tar")
+                # The expected identities and event ID are not part of the backup.
+                expected = {
+                    p.name: p.read_bytes()
+                    for p in (root / "identity.json", root / "dismissed.txt")
+                    if p.exists()
+                }
+                backup(root, archive, password)
+                checkpoints.append((source, archive, expected))
+        for source, archive, expected in checkpoints:
+            restored = archive.with_suffix("")
+            restored.mkdir()
+            restore(archive, restored, password)
+            assert {p.name for p in restored.iterdir()} == {".storage", "app.sqlite"}
+            for name, content in expected.items():
+                (restored / name).write_bytes(content)
+            print(f"Cold {restored.name}", end=" ", flush=True)
+            run_stage(source, restored, False)

@@ -12,15 +12,27 @@ from . import notifications, portal
 from .diagnostics import log, run_id
 from .discovery import Discovery
 from .export import monthly_csv
-from .model import DEFAULT, Store, previous, schedule, settings
+from .model import DEFAULT, Store, previous, schedule, scheduled_retry, settings
 from .tariff import BillingConflict, billing_status, update_billing
 from .weather import Weather, WeatherUnavailable
 
 STATIC = Path(__file__).parent / "static"
+RETRY_MINUTES = (15, 60)
+REENTER_PASSWORD = "Gib dein Passwort erneut ein und speichere den Zugang."
 
 
 def now():
     return datetime.now(UTC)
+
+
+def next_retry(key, count):
+    if not key or count >= len(RETRY_MINUTES):
+        return None
+    return {
+        "key": key,
+        "count": count + 1,
+        "at": now().timestamp() + 60 * RETRY_MINUTES[count],
+    }
 
 
 class Connect:
@@ -42,15 +54,26 @@ class Connect:
     def mark_login_pending(self, pending):
         self.db.put(login_pending=pending)
 
+    def block_login(self):
+        self.db.put(
+            login_pending=False, blocked=True, retry=None, sync_error=self.message,
+            **notifications.failure(self.db, blocked=True),
+        )
+
     def recover_login(self):
         # A previous process may have stopped while waiting for the login response.
         if self.db.get("login_pending"):
             self.message = "Anmeldung unterbrochen. Bitte Zugang prüfen und erneut speichern."
-            self.db.put(
-                login_pending=False, blocked=True, retry=None, sync_error=self.message,
-                **notifications.failure(self.db, blocked=True),
-            )
+            self.block_login()
             self.log(self.message)
+
+    def start_discovery(self):
+        # Discovery is independent of the already committed portal import.
+        try:
+            self.discovery.start()
+        except Exception as exc:
+            self.discovery.state = "error"
+            log.warning("Geräteerkennung nicht gestartet. Typ=%s", type(exc).__name__)
 
     def device_state(self):
         if self.last_device_read and time.monotonic() - self.last_device_read < 180:
@@ -162,7 +185,7 @@ class Connect:
         repair = db.needs_repair
         visible = data["monthly_kwh"] if data else {}
         sync_error = db.get("sync_error")
-        if sync_error and due and not self.busy and db.get("retry"):
+        if sync_error and due and not self.busy and scheduled_retry(db, due):
             sync_error += " Wiederholung geplant."
         estimates = {} if repair else db.months(True)
         billing = billing_status(db, data)
@@ -178,7 +201,7 @@ class Connect:
         device_state = self.device_state()
         next_reason = None
         if due:
-            next_reason = "retry" if db.get("retry") else due[1].rsplit("-", 1)[-1]
+            next_reason = "retry" if scheduled_retry(db, due) else due[1].rsplit("-", 1)[-1]
         return {
             "csrf": self.token,
             "email": (login or {}).get("email", ""),
@@ -209,6 +232,8 @@ class Connect:
     def start(self, mode, login, key=None, count=0):
         if self.busy:
             raise web.HTTPConflict
+        if mode != "test" and self.db.get("blocked"):
+            raise web.HTTPConflict(text=REENTER_PASSWORD)
         if mode != "test" and self.db.get("setup_pending") and not self.db.get("sync_date"):
             # A scheduled retry of the first import must also fetch older years.
             mode = "history"
@@ -218,16 +243,10 @@ class Connect:
             log.info("Monatskorrektur: vollständiger Neuimport.")
         self.message = "Portal wird gelesen …"
         if mode != "test":
-            changes = {"last_attempt": now().timestamp(), "retry": None}
+            # Reserve the next attempt before I/O, even if the process exits mid-read.
+            changes = {"last_attempt": now().timestamp(), "retry": next_retry(key, count)}
             if key:
                 changes[key] = True
-                # Recover an interrupted scheduled import once, within the same retry budget.
-                if count < 2:
-                    changes["retry"] = {
-                        "key": key,
-                        "count": count + 1,
-                        "at": now().timestamp() + 900,
-                    }
             self.db.put(**changes)
         self.busy = True
         self.job = asyncio.create_task(self.sync(mode, login, key, count))
@@ -245,13 +264,19 @@ class Connect:
         started = time.monotonic()
         log.info("Abruf gestartet. Modus=%s Versuch=%d", mode, count + 1)
         try:
+            # A test can use either a draft or the credentials used by automation.
+            saved = self.db.get("login") or {}
+            same_login = (
+                saved.get("email", "").casefold() == login["email"].casefold()
+                and saved.get("password") == login["password"]
+            )
             years = set()
             if mode in ("manual", "auto"):
                 years = {int(m[:4]) for m in self.db.missing_months(self.today())}
             async with asyncio.timeout(300):
                 rows = await portal.fetch(
                     login, mode, years=years,
-                    mark_pending=self.mark_login_pending if mode != "test" else None,
+                    mark_pending=self.mark_login_pending if mode != "test" or same_login else None,
                 )
             source = getattr(rows, "source", "Portal")
             log.info(
@@ -281,6 +306,7 @@ class Connect:
                 .astimezone(ZoneInfo(self.db.get("settings", DEFAULT)["zone"]))
                 .isoformat(),
                 mode,
+                closed_through=target,
             )
             log.info(
                 "SQLite aktualisiert. Vormonat vorhanden=%s. Neu=%d. Korrigiert=%d.",
@@ -289,34 +315,32 @@ class Connect:
             if repair:
                 log.info("Monatskorrektur abgeschlossen. Altbestand separat gesichert.")
             if first_import or repair or self.discovery.state == "error":
-                self.discovery.start()
+                self.start_discovery()
             self.message = f"Import über {source} abgeschlossen."
             if not (result["new"] or result["corrected"]):
                 self.message = "Abruf erfolgreich. Keine neuen Messwerte."
             if target not in self.db.months(False):
                 self.message += " Der Vormonat fehlt noch."
         except portal.AuthError:
-            if mode != "test" and login.get("email") == (self.db.get("login") or {}).get("email"):
-                self.db.put(login_pending=False, blocked=True, retry=None)
             self.message = "Anmeldung fehlgeschlagen. Zugangsdaten oder zusätzliche Bestätigung im Portal prüfen."
-            self.sync_failure(mode)
+            if same_login:
+                self.block_login()
+            self.log(self.message)
         except portal.FormatError as error:
             if mode != "test":
                 self.db.put(login_pending=False, retry=None)
+            elif same_login and error.reason == "overview":
+                # The profile was verified, but the heating link is missing.
+                self.mark_login_pending(False)
             self.message = str(error)
             self.sync_failure(mode)
         except Exception as exc:
             log.error("Technischer Fehler. Typ=%s", type(exc).__name__)
             self.message = "Technischer Abruffehler. Portal und Netzwerk prüfen."
-            if key and count < 2 and not self.db.get("login_pending"):
-                self.db.put(
-                    retry={
-                        "at": now().timestamp() + [900, 3600][count],
-                        "key": key,
-                        "count": count + 1,
-                    }
-                )
-                log.info("Wiederholung in %d Minuten.", [15, 60][count])
+            retry = next_retry(key, count)
+            if retry and not self.db.get("login_pending"):
+                self.db.put(retry=retry)
+                log.info("Wiederholung in %d Minuten.", RETRY_MINUTES[count])
             self.sync_failure(mode)
         finally:
             self.recover_login()
@@ -338,25 +362,38 @@ class Connect:
         ):
             self.start("history", self.db.get("login"))
 
+    def check_schedule(self, previous_due):
+        due = schedule(self.db, now())
+        if due != previous_due:
+            log.info(
+                "Zeitplan. Nächster Abruf=%s",
+                due[0].isoformat() if due else "inaktiv",
+            )
+        if due and due[0] <= now():
+            retry = scheduled_retry(self.db, due) or {}
+            self.start(
+                "auto", self.db.get("login"), due[1], retry.get("count", 0)
+            )
+        return due
+
     async def timer(self):
-        self.repair_on_start()
+        startup = True
         previous_due = False
         while True:
             if not self.busy:
-                # Weather runs independently, including while portal automation is off.
-                self.weather.refresh(self.today())
-                due = schedule(self.db, now())
-                if due != previous_due:
-                    log.info(
-                        "Zeitplan. Nächster Abruf=%s",
-                        due[0].isoformat() if due else "inaktiv",
-                    )
-                    previous_due = due
-                if due and due[0] <= now():
-                    retry = self.db.get("retry") or {}
-                    self.start(
-                        "auto", self.db.get("login"), due[1], retry.get("count", 0)
-                    )
+                try:
+                    if startup:
+                        self.repair_on_start()
+                        startup = False
+                    if not self.busy:
+                        previous_due = self.check_schedule(previous_due)
+                except Exception as exc:
+                    log.error("Zeitplan konnte nicht geprüft werden. Typ=%s", type(exc).__name__)
+                # Weather also runs when portal automation is off.
+                try:
+                    self.weather.refresh(self.today())
+                except Exception as exc:
+                    log.warning("Wetteraktualisierung nicht gestartet. Typ=%s", type(exc).__name__)
             await asyncio.sleep(15)
 
     async def reset(self):
@@ -431,7 +468,7 @@ class Connect:
             if action == "discover":
                 if not self.db.get("sync_date"):
                     raise ValueError
-                self.discovery.start()
+                self.start_discovery()
             elif action == "finish_setup":
                 if not self.db.get("sync_date"):
                     raise ValueError
@@ -441,6 +478,8 @@ class Connect:
                     raise web.HTTPConflict(text="Der erste Import ist bereits abgeschlossen.")
                 email = body["email"].strip()
                 pw = body["password"]
+                if not pw and self.db.get("blocked"):
+                    raise web.HTTPConflict(text=REENTER_PASSWORD)
                 if not pw and login and email == login["email"]:
                     pw = login["password"]
                 if not email or not isinstance(pw, str) or not pw:
@@ -546,26 +585,36 @@ def create(path, ingress="172.30.32.2", background=True):
     async def static(r):
         return web.FileResponse(STATIC / r.match_info.get("asset", "index.html"))
 
+    timer_task = None
+
     async def health(r):
+        if timer_task is not None and timer_task.done():
+            return web.Response(status=503, text="Zeitplan beendet")
+        # A failed write can leave a completed job awaiting login recovery.
+        # Keep the durable marker intact until startup can safely block retries.
+        if service.job is not None and service.job.done() and service.db.get("login_pending"):
+            return web.Response(status=503, text="Anmeldestatus nicht gespeichert")
         service.db.get("settings")
         return web.Response(text="ok")
 
     async def lifecycle(app):
-        tasks = [asyncio.create_task(service.timer())] if background else []
+        nonlocal timer_task
+        if background:
+            timer_task = asyncio.create_task(service.timer())
         # Also resume after a crash between committing the first import and
         # sending discovery, or an upgrade with a completed 0.3.0 import.
         if background and (
             service.db.get("device_token")
             or (service.db.get("sync_date") and not service.db.needs_repair)
         ):
-            service.discovery.start()
+            service.start_discovery()
         yield
-        await service.discovery.stop()
-        for task in tasks + ([service.job] if service.job else []):
+        # Stop producers first so no new import or discovery can race shutdown.
+        tasks = [task for task in (timer_task, service.job) if task is not None]
+        for task in tasks:
             task.cancel()
-        await asyncio.gather(
-            *tasks, *([service.job] if service.job else []), return_exceptions=True
-        )
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await service.discovery.stop()
         await service.weather.stop()
         service.db.conn.close()
         log.info("App beendet.")

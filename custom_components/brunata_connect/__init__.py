@@ -4,7 +4,7 @@ import logging
 from datetime import timedelta
 
 from aiohttp import ClientError, ClientTimeout
-from homeassistant.const import Platform
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -74,6 +74,8 @@ async def async_setup_entry(hass, entry):
         )
 
     delivery = Delivery(hass, entry.entry_id)
+    entry.async_on_unload(delivery.flush)
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, delivery.flush))
 
     async def refresh():
         try:

@@ -508,3 +508,59 @@ class PortalCheck(unittest.IsolatedAsyncioTestCase):
                 "Traceback",
             ):
                 self.assertNotIn(value, output.getvalue())
+
+    async def scheduled_http_failure(self, stage, status):
+        self.events.clear()
+        failure = web.Response(status=status, text="private-error")
+        if stage == "last year":
+            responses = iter((page(PICK), readings("2026"), failure))
+            self.changed = {DETAIL: lambda: next(responses)}
+        else:
+            self.changed = {stage: lambda: failure}
+
+        service = Connect(":memory:")
+        self.addCleanup(service.db.conn.close)
+        service.db.put(login={"email": "fake-user", "password": "dummy-password"})
+        service.db.save({("2025-11", False): 4}, "previous", "history")
+        now = datetime(2026, 1, 16, 5, tzinfo=UTC)
+        request = ClientSession._request
+
+        async def local_only(session, method, url, **kwargs):
+            self.assertTrue(str(url).startswith(self.origin + "/"))
+            return await request(session, method, url, **kwargs)
+
+        with (
+            patch.object(ClientSession, "_request", local_only),
+            patch("app.server.now", return_value=now),
+            self.assertLogs("brunata", "INFO") as logs,
+        ):
+            service.check_schedule(None)
+            await service.job
+            state = service.status()
+        self.assertNotIn("private-error", str((logs.output, state)))
+        self.assertEqual(self.events.count(("POST", SUBMIT)), 0 if stage == LOGIN else 1)
+        self.assertEqual(self.events[-1][1], DETAIL if stage == "last year" else stage)
+        if stage == "last year":
+            self.assertEqual(self.events.count(("GET", DETAIL)), 3)
+        self.assertEqual(service.db.months(False), {"2025-11": 4})
+        self.assertEqual(service.db.months(True), {})
+        self.assertEqual(state["last"], "previous")
+        self.assertFalse(service.db.get("login_pending"))
+        return state
+
+    async def test_server_errors_retry_before_login_and_after_confirmation(self):
+        for stage in (LOGIN, DETAIL, "last year"):
+            for status in (500, 502, 503, 504):
+                with self.subTest(stage=stage, status=status):
+                    state = await self.scheduled_http_failure(stage, status)
+                    self.assertEqual(state["next"], "2026-01-16T06:15:00+01:00")
+                    self.assertEqual(state["next_reason"], "retry")
+                    self.assertFalse(state["blocked"])
+
+    async def test_uncertain_submission_and_client_errors_do_not_retry(self):
+        for stage in (SUBMIT, REFRESH, RESIDENT, OVERVIEW, LOGIN, DETAIL):
+            for status in ((401, 403, 429) if stage in (LOGIN, DETAIL) else (503,)):
+                with self.subTest(stage=stage, status=status):
+                    state = await self.scheduled_http_failure(stage, status)
+                    self.assertNotEqual(state["next_reason"], "retry")
+                    self.assertEqual(state["blocked"], status != 429)

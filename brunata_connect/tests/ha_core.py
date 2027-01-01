@@ -5,6 +5,7 @@ requests are local. Only the portal and Supervisor are test doubles.
 """
 
 import asyncio
+import json
 import os
 import shutil
 import sys
@@ -71,7 +72,8 @@ async def exercise(hass, app, discovery, stack, guided):
             return app.session.get(app.make_url("/device/v1"), **kwargs)
 
     supervisor = Supervisor()
-    supervisor.pending = [catalog()]
+    version = json.loads((SOURCE / "manifest.json").read_text())["version"]
+    supervisor.pending = [catalog(version=version)]
     supervisor.discovery = SimpleNamespace(list=AsyncMock(return_value=discovery))
     # Explicit doubles for the Supervisor service and the internal app hostname.
     stack.enter_context(
@@ -132,6 +134,7 @@ async def exercise(hass, app, discovery, stack, guided):
             ("install", SLUG),
             ("start", SLUG),
         ]
+        assert supervisor.installed[SLUG].version == version
         supervisor.installed[SLUG].name = "BRUNATA Connect"
         print("Consent, single install, start and protected app tab OK")
     else:

@@ -1,5 +1,7 @@
 # Installation und Betrieb
 
+**Testversion 1.0.0-RC1.** Prüfe zuerst, welche Version der Marketplace anbietet. Für den Test dieses Kandidaten müssen sowohl App als auch Integration den Stand 1.0.0-RC1 haben. Falls der Marketplace ihn noch nicht anbietet, nutze für einen lokalen Test eine separate Home-Assistant-Instanz mit dem [Quellpaket](#lokaler-app-test).
+
 ## Eine Einrichtung über den Marketplace
 
 Du brauchst Home Assistant OS mit Supervisor, Administratorzugriff und ein Konto im BRUNATA-METRONA-Portal Köln/Hürth. BRUNATA Connect liest den monatlichen Heizverbrauch einer Wohnung in kWh. Einzelne Heizkörper sind in dieser Ansicht nicht enthalten.
@@ -16,12 +18,12 @@ Die Integration legt ein Gerät mit den ausgewählten Sensoren an. Die App über
 
 ## Vorhandene Installationen
 
-**Von 0.5.1 direkt auf 0.9.0.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme), die Home Assistant und die App enthält. Sobald die Version veröffentlicht ist, aktualisiere die App unter **Einstellungen → Apps** und die Integration im **Marketplace**. Starte Home Assistant anschließend neu und lade dein Dashboard neu. Du kannst Zugang, Zeitplan, Sensoren und bisherige Karten weiterverwenden. Zwischenversionen musst du nicht einzeln installieren.
+**Von 0.9.0 direkt auf 1.0.0-RC1.** Erstelle eine [Sicherung](#sicherheit-backups-und-rücknahme), die Home Assistant und die App enthält. Sobald die Version veröffentlicht ist, aktualisiere die App unter **Einstellungen → Apps** und die Integration im **Marketplace**. Starte Home Assistant anschließend neu und lade dein Dashboard neu. Du kannst Zugang, Zeitplan, Sensoren und bisherige Karten weiterverwenden. Zwischenversionen musst du nicht einzeln installieren.
 
 Vergleiche danach den letzten Messmonat und die Jahressumme in App und Dashboard. Prüfe deine Tarife und gezahlten Abschläge. Benachrichtigungen und Wetterbereinigung sind beim ersten Update ausgeschaltet.
 
 - **0.3.x bis 0.5.0 ist bereits eingerichtet.** Sichere die vorhandene Installation und aktualisiere ebenfalls beide Teile. Die App muss nicht gelöscht werden.
-- **Nur die App ist vorhanden.** Aktualisiere sie auf 0.9.0 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
+- **Nur die App ist vorhanden.** Aktualisiere sie auf 1.0.0-RC1 und installiere die Integration über den oben genannten Link. Bei erkannter Verbindung siehst du die Sensorauswahl direkt. Eine vorhandene Installation wird weiterverwendet. Der Assistent aktualisiert oder entfernt eine vorhandene App nicht selbst.
 - **Ältere Version mit MQTT.** Beachte vor dem Wechsel den [Hinweis zum Umstieg](#umstieg-von-02x).
 
 Zum Ändern der Sensorauswahl öffne **Einstellungen → Geräte & Dienste → BRUNATA Connect → Konfigurieren**. Abgewählte Sensoren werden aus dem Gerät entfernt. Prüfe vor dem Abwählen, ob eine Automation oder ein Dashboard den Sensor nutzt.
@@ -33,6 +35,7 @@ Zum Ändern der Sensorauswahl öffne **Einstellungen → Geräte & Dienste → B
 - **App-Tab geschlossen.** Wähle im ersten Tab **Website öffnen**. Alternativ öffne unter **Einstellungen → Apps → BRUNATA Connect** die Weboberfläche. Über **Zum Verbrauch** kannst du den Verlauf auch schon vor der Auswahl ansehen.
 - **Die Verbindung schlägt fehl.** Prüfe, ob die App läuft und der Import abgeschlossen ist. Nutze bei einem Verbindungsfehler **Erneut verbinden**. Bei einer abgelaufenen Verbindung melde dich erneut über die App an.
 - **Quelle oder Installation fehlt.** Der Supervisor benötigt Zugang zu GitHub und für den lokalen Build Internetzugriff sowie freien Speicherplatz. Die App unterstützt AMD64 und ARM64. Die erwartete Quelle heißt genau `https://github.com/aliko100/brunata-connect`. Eine abweichende Adresse kann eine andere App-ID ergeben. Prüfe den App-Store und das Supervisor-Protokoll. Bei veralteten Katalogdaten kann der Assistent den App-Store einmal aktualisieren.
+- **Abweichende Vorabversion.** Die Integration kann eine passende App mit identischer RC-Kennung oder eine unterstützte stabile Version ab 0.3.1 verwenden. Bei einer anderen Vorabversion bricht der Assistent ab. Prüfe die Versionen im App-Store und im Marketplace.
 - **Mehrere Installationen.** Eine lokale App und eine aus dem Git-Repository haben unterschiedliche Datenverzeichnisse. Prüfe vor dem Wechsel die Sicherung und welche Instanz deine Daten enthält. Es erfolgt keine automatische Übernahme zwischen diesen Instanzen.
 
 <a id="installation-ohne-hacs"></a>
@@ -43,7 +46,7 @@ Falls der Marketplace nicht verfügbar ist, lade das [Repository als ZIP](https:
 
 ### Lokaler App-Test
 
-Für einen isolierten Entwicklungstest kopiere den App-Ordner `brunata_connect` in die Home-Assistant-Freigabe `addons`. Die Datei `/addons/brunata_connect/config.yaml` muss direkt im App-Ordner liegen. Aktualisiere den App-Store, installiere unter **Lokale Apps** und öffne anschließend die Einrichtung der Integration. Betreibe keine zweite App desselben Projekts parallel.
+Entpacke das Quellpaket der gewünschten Version. Kopiere daraus die Integration wie unter [Manuelle Installation](#manuelle-installation-der-integration) beschrieben nach `/config/custom_components/brunata_connect` und starte Home Assistant neu. Verwende für beide Komponenten dasselbe Paket. Kopiere dann den App-Ordner `brunata_connect` in die Home-Assistant-Freigabe `addons`. Die Datei `/addons/brunata_connect/config.yaml` muss direkt im App-Ordner liegen. Aktualisiere den App-Store, installiere unter **Lokale Apps** und öffne anschließend die Einrichtung der Integration. Betreibe keine zweite App desselben Projekts parallel.
 
 ### Verfügbare Sensoren
 
@@ -61,9 +64,9 @@ Die Integration liest die App einmal pro Minute über das interne Netz. Dadurch 
 
 ## Lovelace-Karte
 
-1. Aktualisiere App und Integration auf **0.9.0**, starte Home Assistant neu und lade das Dashboard neu. Unter **Geräte & Dienste → BRUNATA Connect → Konfigurieren** muss **Heizverbrauch im letzten Abrechnungsmonat** ausgewählt sein.
+1. Aktualisiere App und Integration auf **1.0.0-RC1**, starte Home Assistant neu und lade das Dashboard neu. Unter **Geräte & Dienste → BRUNATA Connect → Konfigurieren** muss **Heizverbrauch im letzten Abrechnungsmonat** ausgewählt sein.
 2. Öffne dein gewünschtes Dashboard. Wähle **Dashboard bearbeiten → Karte hinzufügen → Nach Karte** und suche nach **BRUNATA Connect**.
-3. Wähle als **Startansicht im Vergleich** entweder **Monate**, **Summe** oder **Wetter**. Im Dashboard kannst du zwischen diesen Ansichten wechseln. Die Wetteransicht benötigt eine [ausgewählte Station](#wetterbereinigung).
+3. Wähle als **Startansicht im Vergleich** entweder **Monate**, **Summe** oder **Wetter**. Die Startansicht ist nur bei eingeschaltetem Vergleich wählbar. Schaltest du ihn aus und wieder ein, bleibt deine Wahl erhalten. Im Dashboard kannst du zwischen diesen Ansichten wechseln. Die Wetteransicht benötigt eine [ausgewählte Station](#wetterbereinigung).
 4. Passe bei Bedarf den Titel an. Du kannst Vergleich, Kosten und Abschläge, Prognosen und den Einsparhinweis getrennt ein- oder ausblenden. Wähle **Speichern → Fertig**. Die Voreinstellung für bestehende Karten ist der Monatsvergleich mit Prognosen und ohne Einsparhinweis.
 
 Die Integration liefert die Karte mit. Du brauchst weder eine zusätzliche Ressource noch YAML. Die Karte erscheint erst, wenn du sie deinem Dashboard hinzufügst. Wenn sie nach einem Update fehlt, prüfe die Version der Integration und lade die Seite vollständig neu.
@@ -82,13 +85,15 @@ Die Jahreswahl gilt für Diagramm, Tabelle, Vergleichssumme und Wettervergleich.
 
 Der Sensor für die prozentuale Änderung rundet auf zwei Nachkommastellen. Bei einem sehr kleinen Unterschied kann er deshalb 0 % melden. Die App und die Karte zeigen dann „unter 0,01 % mehr“ oder „unter 0,01 % weniger“. Bei exakt gleichen Werten gibt es keine Änderung.
 
-Mit **Tab** erreichst du den gewählten Monat. Die Pfeiltasten links und rechts wechseln den Monat. **Pos1** und **Ende** springen zum Januar und Dezember. Mit **Escape** blendest du die Details aus. Beim Zeigen mit der Maus siehst du eine Vorschau. Klicke oder tippe, um den Monat auszuwählen. Auf kleinen Bildschirmen kannst du auch die beiden Pfeile neben den Werten nutzen.
+Mit **Tab** erreichst du den gewählten Monat. Die Pfeiltasten links und rechts wechseln den Monat. **Pos1** und **Ende** springen zum Januar und Dezember. Mit **Escape** blendest du die Details aus. Beim Zeigen mit der Maus siehst du eine Vorschau. Klicke oder tippe, um den Monat auszuwählen. Eine Unterstreichung markiert die feste Auswahl auch während der Vorschau. Die gewählte Periode bleibt bei der Aktualisierung erhalten, solange ihr Jahr noch verfügbar ist. Auf kleinen Bildschirmen kannst du auch die beiden Pfeile neben den Werten nutzen.
 
 | Darstellung | Bedeutung |
 | --- | --- |
 | Breite und schmale Säulen | Ausgewähltes Jahr und Vergleichsjahr |
 | Schraffur | Vom Portal gelieferte Prognose. Ein Messwert hat Vorrang. |
-| Ring an der Grundlinie | Tatsächlich 0 kWh. Ein gestrichelter Ring kennzeichnet eine Nullprognose. |
+| Dreieck an der Grundlinie | Ein positiver Wert unter 1 % des Skalenendes. Die Spitze zeigt für Messwerte nach oben und für Prognosen nach unten. Die Balkenhöhe bleibt maßstabsgetreu. |
+| Geschlossener Ring an der Grundlinie | Gemessene 0 kWh |
+| Gestrichelter Ring an der Grundlinie | Prognose von 0 kWh |
 | Kreuz | Abgeschlossener Monat ohne Wert |
 | Kurzer Strich | Noch offener Monat ohne Prognose |
 
@@ -162,19 +167,23 @@ Unter **Einstellungen → Benachrichtigungen** wählst du zwei unabhängige Hinw
 
 Beim Speichern übernimmt die App nur die Schalter, die du geändert hast. So kannst du in einem zweiten Tab die Fehlerhinweise aktivieren, ohne die dort noch angezeigte alte Einstellung für neue Messungen zu übernehmen.
 
-Du kannst eine Meldung schließen. Die Integration merkt sich das Ereignis auch über einen Neustart hinweg. Bei einem Schreibfehler im Home-Assistant-Speicher versucht sie die Speicherung beim nächsten Abruf erneut. Ein Neustart vor erfolgreichem Speichern kann die Meldung noch einmal anzeigen.
+Du kannst eine Meldung schließen. Die Integration merkt sich das Ereignis auch über einen Neustart hinweg. Bei einem vorübergehenden Schreibfehler versucht sie die Speicherung beim nächsten Abruf sowie beim Neuladen und beim regulären Herunterfahren erneut. Bei Stromausfall oder dauerhaftem Speicherfehler kann die Meldung noch einmal erscheinen.
 
 ## Zeitplan und Störungen
 
 **Jetzt abrufen** berücksichtigt bei einer Jahresauswahl die zwei neuesten angebotenen Jahre und zusätzlich die verfügbaren Jahre mit Lücken. Die App sucht ab dem ersten gespeicherten Messmonat bis einschließlich des Vormonats. Ein echter Nullwert zählt als Messung. Eine Prognose lässt die Lücke offen. Für frühere Jahre vor dem ersten bekannten Wert nutze **Verlauf importieren**.
 
-Unter **Synchronisierung** erkennst du, ob beim letzten erfolgreichen Abruf Werte hinzukamen, korrigiert wurden oder unverändert blieben. Ein später eintreffender Monat löst beim nächsten erfolgreichen Import die Prognose ab. Ein Abruffehler bleibt separat sichtbar. Der nächste Termin nennt den Grund.
+Unter **Synchronisierung** erkennst du, ob beim letzten erfolgreichen Abruf Werte hinzukamen, korrigiert wurden oder unverändert blieben. Ein später eintreffender Messwert löst beim nächsten erfolgreichen Import die Prognose ab. Das gilt auch bei 0 kWh. Spätere Prognosen verdrängen keine Messung eines abgeschlossenen Monats. Korrekturen der Messwerte sind weiterhin möglich. Welche Monate abgeschlossen sind, bestimmt die eingestellte Zeitzone. Ein Abruffehler bleibt separat sichtbar. Der nächste Termin nennt den Grund.
 
 Die Standardtermine liegen am 16. und 26. um 06:00 Uhr in Europe/Berlin. Die Eingabe ist auf die Tage 1 bis 28 begrenzt, damit jeder Termin in jedem Monat existiert. Die zweite Abfrage entfällt, wenn ein tatsächlicher Vormonatswert vorliegt. Die Zeitzone muss ein gültiger IANA-Name sein. Die interne Prüfung alle 15 Sekunden greift nur lokal auf SQLite zu.
 
 Kennt dein Browser die gewählte Zeitzone nicht, zeigt die App Abrufzeiten und Protokolleinträge in koordinierter Weltzeit an. Du erkennst das am Zusatz **UTC**. Die geplanten Abrufe richten sich weiterhin nach der gespeicherten Zeitzone.
 
-Nach dem Neustart wird der letzte relevante versäumte Termin aus dem laufenden oder vorigen Monat nachgeholt. Beim erstmaligen Speichern von Zugang oder Zeitplan werden frühere Termine übersprungen. Ein manueller Abruf ist auch bei ausgeschalteter Automatik möglich. Ein technischer Fehler bei einem geplanten Abruf löst höchstens zwei Wiederholungen nach 15 und weiteren 60 Minuten aus. Die Vorprüfung der Anmeldeseite hat 15 Sekunden Zeit. Für die anschließende Anmeldung und den Datenabruf stehen zusammen höchstens 90 Sekunden zur Verfügung. Fordert das Portal eine zusätzliche Bestätigung an, scheitert die Anmeldung oder wird sie durch einen Neustart unterbrochen, pausiert die Automatik. Prüfe den Zugang direkt im Kölner Portal und speichere ihn anschließend in der App erneut.
+Nach dem Neustart wird der jüngste relevante versäumte Termin aus dem laufenden oder vorigen Monat nachgeholt. Wird inzwischen ein neuerer Termin fällig, hat dieser Vorrang vor einer alten Wiederholung und erhält seine eigenen Wiederholungsversuche. Beim erstmaligen Speichern von Zugang oder Zeitplan werden frühere Termine übersprungen. Ein manueller Abruf ist auch bei ausgeschalteter Automatik möglich. Ein technischer Fehler bei einem geplanten Abruf löst höchstens zwei Wiederholungen nach 15 und weiteren 60 Minuten aus. Die Vorprüfung der Anmeldeseite hat 15 Sekunden Zeit. Für die anschließende Anmeldung und den Datenabruf stehen zusammen höchstens 90 Sekunden zur Verfügung. Fordert das Portal eine zusätzliche Bestätigung an, scheitert die Anmeldung oder wird sie durch einen Neustart unterbrochen, pausiert die Automatik. Prüfe den Zugang direkt im Kölner Portal. Wähle in der App **Zugang prüfen**, gib dein Passwort erneut ein und speichere den Zugang. Bis dahin pausieren auch der manuelle Abruf und der Verlaufimport. Ein Verbindungstest allein hebt die Sperre nicht auf.
+
+Das gilt auch für einen unterbrochenen oder abgelehnten Verbindungstest mit dem gespeicherten Zugang. Ein Test mit einem anderen Passwort lässt den gespeicherten Zugang unverändert. Bei Netzwerkstörungen oder den vorübergehenden HTTP-Fehlern 500, 502, 503 und 504 vor der Anmeldung oder beim Lesen der Monate nach bestätigter Anmeldung gelten die vorgesehenen Wiederholungen. Bei einer unklaren Antwort auf die Passwortübermittlung pausiert die Automatik. Eine Störung der Wetterabfrage verhindert den Heizungsabruf nicht.
+
+Bei einem Schreibausfall während der Anmeldung kann die App die Sperre erst nach einem Neustart speichern. Die Zustandsprüfung meldet in diesem Fall einen Fehler. Prüfe den Speicher und starte die App neu, falls der Watchdog sie nicht neu startet.
 
 Die App übernimmt ausschließlich absolute, unbereinigte Heizwerte in kWh für eine eindeutig zugeordnete Nutzergruppe. Sie wertet die vom Portal gelieferten Monatsdaten direkt aus. Ein erforderlicher Wohnungswechsel, abweichende Abrechnungsperioden oder ein geändertes Seitenformat können den Abruf verhindern. Bei einem Fehler bleiben alle bisherigen Monate erhalten. Selbst wenn nur ein angefordertes Jahr fehlschlägt, übernimmt die App keinen Teil dieses Abrufs. Sende zur Fehlersuche keine vollständigen Seiten, Cookies oder Netzwerkprotokolle.
 
@@ -188,7 +197,7 @@ Die App protokolliert weder Login-Daten noch Cookies, Antworttexte, vollständig
 
 ## Korrektur der Monatszuordnung ab 0.1.3
 
-Bei vorhandenen Daten aus älteren Versionen lädt die App einmalig alle verfügbaren Jahre neu, wenn die Automatik eingeschaltet und das Konto freigegeben ist. Ein erneuter Import ersetzt die alten Werte erst, wenn für jedes zuvor gespeicherte Jahr mindestens genauso viele Ist-Werte vorliegen. Die alte Tabelle bleibt als readings_before_013 in derselben SQLite-Datei erhalten. Bei einem Fehler bleiben die alten Daten unverändert und die Anzeige wartet auf die Korrektur. In diesem Fall oder bei deaktivierter Automatik **Verlauf importieren** wählen. Ein Verbindungstest ändert keine Daten.
+Bei vorhandenen Daten aus älteren Versionen lädt die App einmalig alle verfügbaren Jahre neu, wenn die Automatik eingeschaltet und das Konto freigegeben ist. Ein erneuter Import ersetzt die alten Werte erst, wenn für jedes zuvor gespeicherte Jahr mindestens genauso viele Ist-Werte vorliegen. Die alte Tabelle bleibt als readings_before_013 in derselben SQLite-Datei erhalten. Bei einem Fehler bleiben die alten Daten unverändert und die Anzeige wartet auf die Korrektur. In diesem Fall oder bei deaktivierter Automatik **Verlauf importieren** wählen. Ein Verbindungstest ändert keine Verbrauchsdaten.
 
 Die App ordnet die Zeitstempel in der Zeitzone Europe/Berlin dem Abrechnungsmonat zu. Widerspricht ein ausdrücklich angegebener Monatsname dem Datum, stoppt der Import. Die Messdaten liegen lokal in SQLite. Die Reparatur verändert keine früheren Recorder-Einträge.
 
@@ -204,7 +213,7 @@ Die Weboberfläche akzeptiert nur den Supervisor als direkten Netzwerkpartner. S
 
 Die SQLite-Datei unter `/data/brunata/connect.sqlite` enthält Verbrauch, Tarife, Abschläge und das für die Anmeldung benötigte Passwort lokal im Klartext. Das Verzeichnis hat Modus 0700 und die Datenbank 0600. Beschränke den Zugriff auf Ingress, System und Sicherungen auf vertrauenswürdige Personen. Der separate Leseschlüssel der Geräteintegration liegt in der App und in Home Assistant. Er erlaubt lesenden Zugriff auf die Sensorwerte und die in der [Lovelace-Karte](#lovelace-karte) beschriebenen Daten. Portalzugang und Tarifangaben sind dort nicht enthalten.
 
-Nimm die App in Home-Assistant-Sicherungen auf. Die Sicherung enthält die Zugangsdaten. Verwende verschlüsselte Backups, verwahre den Wiederherstellungsschlüssel getrennt und prüfe eine Wiederherstellung zunächst isoliert. Nach dem Wiederherstellen können automatische Abfragen wieder anlaufen.
+Sichere die App und Home Assistant gemeinsam. Spiele beide aus demselben Sicherungsstand zurück, damit Gerätekopplung, Sensoren und App-Daten zusammenpassen. Die Sicherung enthält die Zugangsdaten. Verwende verschlüsselte Backups, verwahre den Wiederherstellungsschlüssel getrennt und prüfe eine Wiederherstellung zunächst isoliert. Nach dem Wiederherstellen können automatische Abfragen wieder anlaufen.
 
 **Zugangsdaten löschen** entfernt den gespeicherten Portalzugang. Messwerte, Tarife, Abschläge, Gerätekopplung und vorhandene Sicherungen bleiben erhalten. Zum Kontowechsel wähle danach zusätzlich **Lokale Daten zurücksetzen**. Das entfernt Verlauf, Tarife, Abschläge, Gerätekopplung, Fehlerprotokoll und Einstellungen. Der alte Leseschlüssel verliert seine Gültigkeit. Einträge in Home Assistant und externe Sicherungen gehören nicht zum lokalen Reset.
 

@@ -153,9 +153,13 @@ class BrunataFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _prepare(self):
         from homeassistant.components.hassio import get_supervisor_client
+        from homeassistant.loader import async_get_loaded_integration
 
         try:
-            self._slug = await provision.prepare(get_supervisor_client(self.hass))
+            integration = async_get_loaded_integration(self.hass, DOMAIN)
+            self._slug = await provision.prepare(
+                get_supervisor_client(self.hass), integration_version=str(integration.version)
+            )
             await wait_ready(self.hass, self._slug)
             self._connection = await self._current_connection()
         except provision.ProvisionError as err:

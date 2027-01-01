@@ -141,6 +141,16 @@ class API(AioHTTPTestCase):
         self.assertTrue(app.db.get("blocked"))
         self.assertNotIn("hidden", str(app.status()))
         with patch("app.portal.fetch", side_effect=TimeoutError()):
+            with self.assertRaises(HTTPConflict):
+                app.start("auto", login, "slot")
+                await app.job
+
+    async def test_technical_retry_budget(self):
+        app = Connect(":memory:")
+        self.addCleanup(app.db.conn.close)
+        login = {"email": "demo", "password": "hidden"}
+        app.db.put(login=login)
+        with patch("app.portal.fetch", side_effect=TimeoutError()):
             for n in range(3):
                 app.start("auto", login, "slot", n)
                 await app.job

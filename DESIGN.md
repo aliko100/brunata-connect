@@ -162,7 +162,12 @@ Der Kopf behält zwei Ziele. **Verbrauch** stellt Messmonat und letzten erfolgre
 - Gemessener Trend und Wetterbereinigung folgen dem Jahrespaar im Diagramm. Die drei Werte der Bereinigung stehen in eigenen Zeilen mit Jahr und Einheit. Sie verwenden dieselben geeigneten Monate. Zeitraum, Quelle und Datenstand stehen direkt dabei. Methode und Monatswerte lassen sich öffnen. Für Kosten gelten die Messungen.
 - Die Lovelace-Karte nutzt dieselben Datenfarben und dieselbe Berechnung. Monatsansicht, Summe und Wetter teilen die Jahreswahl. Der bereinigte Balken hat eine Kontur und eine eigene Beschriftung. Die Anzahl und Namen der verwendeten Monate stehen vor den Balken. Bei einer Nullbasis erscheint eine Differenz in kWh ohne Prozentwert.
 - Bei der Stationssuche steht die Kennung zur Unterscheidung langer Namen vorn. Die vollständige Auswahl bleibt unterhalb des nativen Felds lesbar. Eine verspätete Antwort darf den Fokus aus einem anderen Formular nicht verschieben.
-- Wenn der Zugang korrigiert werden muss, steht die zugehörige Aktion vor dem Fehlerprotokoll. Die gespeicherten Werte bleiben lesbar.
+- Unter einem Prozent des Skalenendes ergänzt ein Dreieck den maßstabgetreuen Monatsbalken an der Grundlinie. Die Spitze zeigt für Messwerte nach oben und für Prognosen nach unten. Die Legende zeigt nur benötigte Zeichen. Auch in Systemfarben bleiben sie von Nullringen, Kreuzen und Strichen unterscheidbar.
+- Die Legende führt gemessene Nullwerte als geschlossenen Ring mit „0 kWh“ und Nullprognosen als gestrichelten Ring mit „0 kWh (Prognose)“. Jedes Zeichen erscheint nur für Werte der angezeigten Jahre. Die Schraffur erklärt reguläre positive Prognosebalken.
+- Die feste Monatswahl bleibt unterstrichen, auch während einer Mausvorschau. Die Hervorhebung folgt der Detailanzeige. Der Tastaturfokus behält eine eigene Kontur.
+- Wenn der Zugang korrigiert werden muss, steht die zugehörige Aktion vor dem Fehlerprotokoll. Die gespeicherten Werte bleiben lesbar. Bei gesperrtem Zugang ersetzen die erneute Passworteingabe und ein Hinweis am Feld die Option zum Beibehalten. Manueller Abruf und Import sind erst nach Aufhebung der Sperre wieder verfügbar.
+
+[Bedienung und Prüffälle für 0.9.3](docs/superpowers/specs/2027-01-01-bedienung-093.md)
 
 [Bedienwege und Abnahmekriterien](docs/superpowers/specs/2027-01-01-app-090-design.md)
 

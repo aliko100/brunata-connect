@@ -71,8 +71,10 @@ class BrunataConnectCard extends HTMLElement {
     return {
       schema: [
         {name:'title', selector:{text:{}}},
-        ...Object.keys(options).map(name => ({name, default:options[name], selector: name === 'chart_view'
-          ? {select:{options:views, mode:'dropdown'}} : {boolean:{}}}))
+        ...Object.entries(options).map(([name, value]) => name === 'chart_view'
+          ? {name, default:value, selector:{select:{options:views, mode:'dropdown'}},
+              visible:{field:'show_chart', operator:'not_eq', value:false}}
+          : {name, default:value, selector:{boolean:{}}})
       ],
       computeLabel: field => labels[field.name]
     }

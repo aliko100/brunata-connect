@@ -155,8 +155,20 @@
   aspect-ratio: 1;
   background: var(--surface);
 }
+/* The triangle marks presence. It does not change the scaled column height. */
+#chart .sample:is(.small-value,.zero) { background: none; box-shadow: none }
+#chart .small-value::after {
+  content: "";
+  width: min(9px, 100%);
+  height: 7px;
+  background: var(--ink-series);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+#bars .small-value::after { position: absolute; bottom: 0 }
+#chart .small-value.forecast::after { clip-path: polygon(0 0, 100% 0, 50% 100%) }
 #chart .zero::after { border: 2px solid currentColor; border-radius: 50% }
 #chart .forecast.zero::after { border-style: dashed }
+#chart .sample.zero::after { width: 12px; height: 12px }
 #chart .missing::after {
   background: linear-gradient(45deg, transparent 40%, currentColor 40% 60%, transparent 60%),
               linear-gradient(-45deg, transparent 40%, currentColor 40% 60%, transparent 60%);
@@ -171,6 +183,10 @@
   padding-top: .25rem;
 }
 #bars .selected .month-label { color: var(--accent); font-weight: 700 }
+#bars button[aria-current=true] .month-label {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
 .chart-reader, #chart [role=tooltip]:not([hidden]) {
   display: flex;
   justify-content: center;
@@ -297,7 +313,7 @@
     background: Canvas;
     box-shadow: inset 0 0 0 1px CanvasText;
   }
-  #bars .selected .month-label { text-decoration: underline }
+  #bars .selected .month-label { color: CanvasText }
 }
 @container chart (max-width: 13rem) {
   #bars button { grid-column: span 4 }

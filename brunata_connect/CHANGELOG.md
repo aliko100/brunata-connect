@@ -1,5 +1,35 @@
 # Änderungen
 
+## 1.0.0-RC1 – Erster Veröffentlichungskandidat
+
+- Dieser Kandidat führt die Änderungen aus 0.9.1 bis 0.9.4 zusammen. Die vier Zwischenstände müssen beim Wechsel von 0.9.0 nicht einzeln installiert werden.
+- Die geführte Einrichtung erkennt die passende App 1.0.0-RC1 und weiterhin unterstützte stabile Versionen. Andere Vorabversionen installiert sie nicht automatisch.
+- Bei einem vorübergehenden Serverfehler vor der Anmeldung oder beim Lesen der Monate nutzt die App die vorgesehenen Wiederholungstermine. Eine unbestätigte Anmeldung bleibt gesperrt.
+- Die Legende erklärt die gestrichelten Ringe für prognostizierte 0 kWh. Im Karteneditor bleibt die gewählte Startansicht erhalten, wenn du den Vergleich aus- und wieder einschaltest.
+- Für den Praxistest bitte zuerst Home Assistant und die App gemeinsam sichern. Der Kandidat ist noch keine stabile 1.0.0.
+
+## 0.9.4 – Monatswechsel und Korrekturen
+
+- Nach einem längeren Ausfall hat der jüngste fällige Termin Vorrang. Ein alter Wiederholungsversuch verschiebt keinen neuen Kontrolltermin und verbraucht keinen seiner Versuche.
+- Eine später gelieferte Prognose ersetzt keinen Messwert eines abgeschlossenen Monats. Das gilt auch für 0 kWh. Korrekturen bleiben möglich. Die gewählte Zeitzone bestimmt den Monatsabschluss.
+
+## 0.9.3 – Bedienung von App und Lovelace-Karte
+
+- Kleine positive Werte erhalten in der App und auf der Lovelace-Karte ein Dreieck. Messwert und Prognose lassen sich auch dann unterscheiden, wenn ihre Balken kaum sichtbar sind.
+- Die Monatswahl bleibt bei der Vorschau und nach Aktualisierungen erkennbar. Tastatur und Screenreader erhalten zusätzliche Hinweise.
+- Bei gesperrter Anmeldung führt die App zum Portalzugang und erklärt, wie du die Sperre aufhebst.
+
+## 0.9.2 – Sicherer Wiederanlauf
+
+- Nach einem technischen Fehler wartet ein geplanter Abruf 15 und dann weitere 60 Minuten. Diese Abstände und die Begrenzung auf zwei Wiederholungen gelten auch über einen Neustart hinweg.
+- Bei unbestätigter Anmeldung mit dem gespeicherten Zugang pausieren weitere Abrufe. Prüfe deinen Zugang, gib das Passwort erneut ein und speichere es. Ein Test mit einem anderen Passwort ändert deinen gespeicherten Zugang nicht.
+- Störungen der Wetterabfrage oder Geräteerkennung unterbrechen die Monatsabfrage nicht mehr. Die Zustandsprüfung erkennt einen beendeten Timer und eine nach einem Schreibausfall festhängende Anmeldung.
+
+## 0.9.1 – Geschlossene Meldungen beim Neustart
+
+- Wenn Home Assistant eine Meldung vorübergehend nicht speichern kann, versucht die Integration es beim nächsten Abruf, beim Neuladen und beim regulären Herunterfahren erneut. Das verhindert doppelte Hinweise nach dem Schließen, sobald der Speicher wieder funktioniert.
+- Neue Messwerte können weiterhin eine neue Meldung auslösen.
+
 ## 0.9.0 – Einrichtung und Bedienung
 
 - Die Einrichtung führt von der Anmeldung direkt zurück zur Sensorauswahl in Home Assistant. Wenn nach einer Unterbrechung der Zugang fehlt, öffnet sich das passende Formular.

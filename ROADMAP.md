@@ -1,6 +1,6 @@
 # Roadmap für BRUNATA Connect
 
-**Entwicklungsstand von App und Integration ist 0.9.0.** Die vier Ausbaustufen ab 0.5.1 sind zusammengeführt. Der Veröffentlichungsstand im Marketplace kann davon abweichen.
+**Entwicklungsstand von App und Integration ist 1.0.0-RC1.** Der Veröffentlichungsstand im Marketplace kann davon abweichen.
 
 | Version | Schwerpunkt | Woran wir die Umsetzung prüfen |
 | --- | --- | --- |
@@ -14,12 +14,17 @@
 | 0.6.0 | Benachrichtigungen und Datenexport | Neue Messungen und wiederholte Fehler getrennt melden. CSV mit Datenstatus und nur auf Wunsch mit Kosten und Zahlungen exportieren. |
 | 0.7.0 | Wetterbereinigung und Verbrauchsanalyse | Gemeinsame Monate vergleichen. Nach Stationswahl Gradtage des DWD einbeziehen und die Schätzung nachvollziehbar ausweisen. |
 | 0.8.0 | Lovelace-Karte | Im visuellen Editor Monate, Summe oder Wetter als Startansicht festlegen. Prognosen und Einsparhinweis einzeln schalten. |
-| **0.9.0** | Einrichtung und Bedienung | Im richtigen Tab zur Sensorauswahl zurückfinden. Messmonat und letzten Abruf unterscheiden. Einstellungen direkt aus dem Bericht öffnen. |
+| 0.9.0 | Einrichtung und Bedienung | Im richtigen Tab zur Sensorauswahl zurückfinden. Messmonat und letzten Abruf unterscheiden. Einstellungen direkt aus dem Bericht öffnen. |
+| 0.9.1 | Geschlossene Meldungen beim Neustart | Eine geschlossene Meldung nach vorübergehendem Schreibfehler und regulärem Neustart nicht erneut zustellen. |
+| 0.9.2 | Sicherer Wiederanlauf | Technische Ausfälle mit begrenzten Wiederholungen auffangen. Nach unbestätigter Anmeldung pausieren. Sicherung in ein leeres Profil einspielen. |
+| 0.9.3 | Bedienung von App und Lovelace-Karte | Winzige Verbräuche, echte Nullen und Lücken unterscheiden. Monat per Tastatur wählen und gesperrten Zugang korrigieren. |
+| 0.9.4 | Monatswechsel und Korrekturen | Verspätete Werte und Korrekturen übernehmen. Überholte Wiederholungen auch nach Neustart erkennen. |
+| **1.0.0-RC1** | Erster Veröffentlichungskandidat | Direkt von 0.9.0 oder über die vier Zwischenstände wechseln. Einrichtung, Datenerhalt und Rücknahme isoliert prüfen. |
 | **1.0.0** | Stabile, umfassend getestete Veröffentlichung | Neuinstallation, Update, Wiederanlauf, Datenerhalt und Rücknahme auf unterstützten Plattformen nachweisen. Kritische Fehler schließen und bekannte Grenzen dokumentieren. |
 
 ## Auf dem Weg zu 1.0
 
-Für den nächsten Praxistest stehen ein direktes Update von 0.5.1 über Supervisor und Marketplace sowie die Übersicht auf dem eigenen Dashboard im Vordergrund. Vor 1.0 bleiben eine Wiederherstellung aus Sicherung, ein nativer Lauf auf AMD64 und das Verhalten bei einem echten Monatswechsel zu prüfen.
+Auf die [lokale Prüfung von 1.0.0-RC1](docs/qa/2027-01-01-stabilisierung-rc1.md) folgen die Installation und das direkte Update über Marketplace und Supervisor, eine gemeinsame Wiederherstellung auf Zielhardware und ein echter Monatswechsel. Der Kandidat benötigt eine eigene Freigabe vor der stabilen 1.0.0.
 
 Der [Abgleich für 0.5.1](docs/qa/2027-01-01-importvergleich.md) bestätigte die Messwerte und die Prognose eines Bewohnerkontos. Im Dauerbetrieb stehen noch der nächste reguläre Termin, ein neuer Abrechnungsmonat und die Übernahme einer späteren Prognosekorrektur aus.
 

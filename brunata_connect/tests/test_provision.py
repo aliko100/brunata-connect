@@ -79,7 +79,7 @@ class Supervisor:
 
     async def install_addon(self, slug):
         self.writes.append(("install", slug))
-        self.installed[slug] = app(slug, "stopped")
+        self.installed[slug] = app(slug, "stopped", self.catalog.addons[0].version_latest)
 
     async def start_addon(self, slug):
         self.writes.append(("start", slug))
@@ -117,6 +117,84 @@ class ProvisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.client.writes, [("add", SOURCE), ("install", SLUG), ("start", SLUG)]
         )
+
+    async def test_matching_release_candidate_can_be_installed_and_reused(self):
+        version = "1.0.0-RC1"
+        self.client.pending = [catalog(version=version)]
+        for _ in range(2):
+            slug = await self.module.prepare(self.client, integration_version=version)
+            self.assertEqual(slug, SLUG)
+        self.assertEqual(self.client.installed[SLUG].version, version)
+        self.assertEqual(
+            self.client.writes, [("add", SOURCE), ("install", SLUG), ("start", SLUG)]
+        )
+
+    async def test_unmatched_and_malformed_previews_cannot_install_or_start(self):
+        candidate = "1.0.0-RC1"
+        for version, installed in (
+            ("1.0.0-RC2", candidate), (candidate, "1.0.0"), (candidate, None),
+            ("1.0.0-beta", "1.0.0-beta"), ("1.0.0-RC0", "1.0.0-RC0"),
+            ("1.0.0-RC1-dev", candidate), ("1.0.0-rc1", candidate),
+        ):
+            for existing in (True, False):
+                with self.subTest(version=version, integration=installed, existing=existing):
+                    client = Supervisor()
+                    if existing:
+                        client.installed[LOCAL] = app(LOCAL, "stopped", version)
+                    else:
+                        client.catalog = catalog(version=version)
+                    with self.assertRaises(self.module.ProvisionError) as caught:
+                        await self.module.prepare(client, integration_version=installed)
+                    self.assertEqual(caught.exception.reason, "update_required")
+                    self.assertEqual(client.writes, [] if existing else [("reload",)])
+
+    async def test_stable_app_remains_compatible_with_candidate_integration(self):
+        self.client.installed[LOCAL] = app(LOCAL, version="0.9.0")
+        selected = await self.module.prepare(self.client, integration_version="1.0.0-RC1")
+        self.assertEqual(selected, LOCAL)
+        self.assertFalse(self.client.writes)
+
+    async def test_catalog_changes_during_availability_stop_install(self):
+        candidate = "1.0.0-RC1"
+        for change, reason in (
+            ("version", "update_required"), ("source", "repository_failed"),
+            ("unavailable", "install_failed"), ("installed", "install_failed"),
+        ):
+            with self.subTest(change=change):
+                client = Supervisor()
+                client.catalog = catalog(version=candidate)
+
+                async def changed(slug, client=client, change=change):
+                    self.assertEqual(slug, SLUG)
+                    if change == "version":
+                        client.catalog = catalog(version="1.0.0-RC2")
+                    elif change == "source":
+                        client.catalog = catalog(source=SOURCE + "-fork", version=candidate)
+                    elif change == "unavailable":
+                        client.catalog.addons[0].available = False
+                    else:
+                        client.catalog.addons[0].installed = True
+
+                client.addon_availability = changed
+                with self.assertRaises(self.module.ProvisionError) as caught:
+                    await self.module.prepare(client, integration_version=candidate)
+                self.assertEqual(caught.exception.reason, reason)
+                self.assertFalse(client.writes)
+
+    async def test_supervisor_replacing_release_inside_install_cannot_trigger_start(self):
+        candidate = "1.0.0-RC1"
+        self.client.catalog = catalog(version=candidate)
+        install = self.client.install_addon
+
+        async def changed(slug):
+            self.client.catalog = catalog(version="1.0.0-RC2")
+            await install(slug)
+
+        self.client.install_addon = changed
+        with self.assertRaises(self.module.ProvisionError) as caught:
+            await self.module.prepare(self.client, integration_version=candidate)
+        self.assertEqual(caught.exception.reason, "update_required")
+        self.assertEqual(self.client.writes, [("install", SLUG)])
 
     async def test_running_local_app_never_touches_store_or_restarts(self):
         self.client.installed[LOCAL] = app(LOCAL, version="0.10.0")

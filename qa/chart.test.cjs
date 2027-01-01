@@ -186,3 +186,14 @@ test('touch pointer entry does not preview, click selects and navigation survive
   c.render({ ...actual, '2026-01': 11 })
   assert.match(c.tip().textContent, /^Januar2026 · 11 kWh/)
 })
+
+test('zero forecasts use a separate legend ring and never imply measured zero or a striped bar', t => {
+  const c = chart(t, { '2026-01': 40 }, { '2026-02': 0 })
+  const keys = selector => c.all('.chart-legend .sample' + selector).map(sample => sample.parentNode.textContent)
+  assert.deepEqual(keys('.zero.forecast'), ['0 kWh (Prognose)'])
+  assert.deepEqual(keys('.zero:not(.forecast)'), [])
+  assert.deepEqual(keys('.forecast:not(.zero)'), [])
+  c.render({ '2026-01': 40, '2026-02': 0 }, { '2026-02': 0 })
+  assert.deepEqual(keys('.zero'), ['0 kWh'])
+  assert.deepEqual(keys('.forecast'), [])
+})

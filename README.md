@@ -6,7 +6,7 @@ Unabhängige Home-Assistant-App für den monatlichen Heizverbrauch einer Wohnung
 
 **[BRUNATA Connect im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=aliko100&repository=brunata-connect&category=integration)**
 
-Dieses Quellpaket hat den Stand **0.9.0**. Der Marketplace zeigt die für das Repository veröffentlichte Version.
+Dieses Quellpaket enthält **1.0.0-RC1**, den ersten Testkandidaten für 1.0. Der Marketplace zeigt die dort veröffentlichte Version. Prüfe für einen RC-Test die Versionsnummer von App und Integration.
 
 Installiere die Integration und bestätige die Einrichtung der App. Melde dich im neuen Tab mit deinem BRUNATA-Zugang an. Nach dem Import wählst du im ersten Tab deine Sensoren aus. Für die Karte muss **Heizverbrauch im letzten Abrechnungsmonat** aktiv sein. Wer diesen Sensor lesen darf, kann auch Verlauf, Prognosen, geschätzte Kosten, die Summe gezahlter Abschläge, die Differenz und bei aktivierter Wetterbereinigung die Gradtage abrufen.
 
@@ -50,7 +50,7 @@ Voraussetzungen sind Home Assistant OS mit Supervisor, Administratorzugriff, ein
 
 Falls der Direktlink nicht funktioniert, füge unter **Einstellungen → Marketplace** die Adresse `https://github.com/aliko100/brunata-connect` als benutzerdefiniertes Repository hinzu. Wähle **Integration**. Die Einrichtung übernimmt nach deiner Bestätigung auch die App-Installation. [Vollständige Anleitung](brunata_connect/DOCS.md)
 
-**Schon eingerichtet?** Von 0.5.1 aus kannst du nach einer Sicherung direkt auf 0.9.0 aktualisieren. Für alle Funktionen brauchst du die neue App und die neue Integration. [Hinweise zum Update](brunata_connect/DOCS.md#vorhandene-installationen)
+**Schon eingerichtet?** Wenn beide Komponenten als 1.0.0-RC1 bereitstehen, kannst du von 0.9.0 aus nach einer gemeinsamen Sicherung direkt wechseln. Für alle Funktionen brauchst du die neue App und die neue Integration. [Hinweise zum Update](brunata_connect/DOCS.md#vorhandene-installationen)
 
 ## Entwicklung
 

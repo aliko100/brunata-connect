@@ -451,3 +451,44 @@ test('only a dated pending snapshot can keep a weather-adjusted tip after an out
   assert.match(c.text('analysis'), /aktualisiert.*Stand 16\.03\.2026.*125 kWh.*95 kWh/)
   assert.match(c.text('tip'), /wetterbereinigt/)
 })
+
+test('card keeps the focused August and year when January arrives in a new year', async t => {
+  const monthly_kwh = { ...sample.data.monthly_kwh, '2026-08': 42, '2026-12': 15 }
+  const c = await mount(t, { ...sample, data: { ...sample.data, monthly_kwh } })
+  const august = c.get('bars').querySelectorAll('button')[7]
+  august.focus()
+  await c.update({ ...sample, data: { ...sample.data, monthly_kwh: { ...monthly_kwh, '2027-01': 50 } } })
+  assert.equal(c.card.shadowRoot.activeElement, august)
+  assert.equal(august.tabIndex, 0)
+  assert.equal(august.getAttribute('aria-current'), 'true')
+  assert.equal(c.get('chartyear').value, '2026')
+  assert.match(c.get('chart').querySelector('[role=tooltip]').textContent, /August2026 · 42 kWh/)
+})
+
+test('card legend distinguishes a prior zero forecast, measured zero and positive forecast', async t => {
+  const c = await mount(t, { ...sample, forecast_kwh: { '2025-07': 0, '2026-03': 20 } })
+  const keys = selector => Array.from(c.get('chart').querySelectorAll('.chart-legend .sample' + selector),
+    sample => sample.parentNode.textContent)
+  assert.deepEqual(keys('.forecast.zero'), ['0 kWh (Prognose)'])
+  assert.deepEqual(keys('.zero:not(.forecast)'), ['0 kWh'])
+  assert.deepEqual(keys('.forecast:not(.zero)'), ['Prognose'])
+  c.card.setConfig({ show_forecast: false })
+  assert.deepEqual(keys('.forecast'), [])
+  assert.deepEqual(keys('.zero'), ['0 kWh'])
+})
+
+test('native form hides the start view only for explicit comparison opt-out and retains weather', async t => {
+  const { card, get } = await mount(t)
+  const { schema } = card.constructor.getConfigForm()
+  const view = schema.find(field => field.name === 'chart_view')
+  assert.deepEqual({ ...view.visible }, { field: 'show_chart', operator: 'not_eq', value: false })
+  assert.equal(view.default, 'months')
+  const config = { chart_view: 'weather' }
+  card.setConfig(config)
+  assert.equal(get('view').value, 'weather')
+  card.setConfig({ ...config, show_chart: false })
+  assert.equal(get('chart').hidden, true)
+  card.setConfig({ ...config, show_chart: true })
+  assert.equal(get('chart').hidden, false)
+  assert.equal(get('view').value, 'weather')
+})
