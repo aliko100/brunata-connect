@@ -80,7 +80,7 @@ class BrunataConnectCard extends HTMLElement {
 
   setConfig(config) {
     this._config = {...options, ...config}
-    this._text('title', config.title?.trim() || 'Heizverbrauch')
+    this._text('title', config.title?.trim() || 'Heiz\u00adverbrauch')
     if (this._result) this._render()
     else this._start()
   }
@@ -224,7 +224,12 @@ class BrunataConnectCard extends HTMLElement {
     this._text('missing', period < result.target ? 'Für ' + monthName(result.target) + ' fehlt der Messwert.' : '')
     const chart = this._get('chart')
     chart.hidden = !this._config.show_chart
-    if (!chart.hidden) drawChart(chart, result)
+    if (!chart.hidden) {
+      drawChart(chart, result)
+      // Allow a compound break even without a German hyphenation dictionary.
+      const heading = chart.querySelector('h2')
+      if (heading?.textContent === 'Monatsvergleich') heading.textContent = 'Monats\u00advergleich'
+    }
   }
 }
 

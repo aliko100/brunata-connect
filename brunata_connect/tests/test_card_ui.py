@@ -112,7 +112,11 @@ class Lovelace(unittest.TestCase):
                     heading.evaluate("""el => {
                     const range = document.createRange()
                     range.selectNodeContents(el)
-                    return [...range.getClientRects()].every(r => r.width > 40)
+                    // Chrome can report a hyphen separately from the rest of its line.
+                    const lines = new Map()
+                    for (const {top, width} of range.getClientRects())
+                        lines.set(top, (lines.get(top) || 0) + width)
+                    return lines.size > 0 && [...lines.values()].every(width => width > 40)
                 }""")
                 )
         buttons = self.card.locator("#bars button")
@@ -126,6 +130,40 @@ class Lovelace(unittest.TestCase):
         buttons.last.tap()
         self.assertIn("Dezember", self.card.get_by_role("tooltip").inner_text())
         self.assertLessEqual(page.evaluate("document.body.scrollWidth"), 320)
+
+    def test_wide_headings_wrap_at_compound_boundaries_without_dictionary(self):
+        page = self.page
+        page.set_viewport_size({"width": 320, "height": 640})
+        page.context.new_cdp_session(page).send(
+            "Page.setFontSizes", {"fontSizes": {"standard": 32}}
+        )
+        page.evaluate("""() => {
+            card.style.setProperty('--ha-font-family-heading', 'monospace')
+            for (const el of card.shadowRoot.querySelectorAll('#title, #chart h2')) {
+                el.style.hyphens = 'manual'
+                el.style.letterSpacing = '.05em'
+            }
+        }""")
+        for selector, expected in (
+            ("#title", ["Heiz", "verbrauch"]),
+            ("#chart h2", ["Monats", "vergleich"]),
+        ):
+            with self.subTest(selector=selector):
+                lines = self.card.locator(selector).evaluate("""el => {
+                    const lines = new Map()
+                    const range = document.createRange()
+                    const text = el.firstChild
+                    for (let i = 0; i < text.length; i++) {
+                        if (text.data[i] === '\u00ad') continue
+                        range.setStart(text, i)
+                        range.setEnd(text, i + 1)
+                        // A preceding soft hyphen may also appear in this range.
+                        const {top} = [...range.getClientRects()].at(-1)
+                        lines.set(top, (lines.get(top) || '') + text.data[i])
+                    }
+                    return [...lines.values()]
+                }""")
+                self.assertEqual(lines, expected)
 
     def test_amounts_have_a_semantic_period_even_with_costs(self):
         periods = self.card.locator("dl > div")
